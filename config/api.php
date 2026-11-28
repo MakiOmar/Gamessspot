@@ -38,4 +38,10 @@ return [
     | Token lifetime in days.
     */
     'token_ttl_days' => (int) env('API_TOKEN_TTL_DAYS', 8),
+
+    /*
+    | Shared with POS (ACCOUNTS_API_CALLER_SECRET). Required in production.
+    | Sent as X-Accounts-Caller. Empty outside production leaves local tests open.
+    */
+    'caller_secret' => (string) env('ACCOUNTS_API_CALLER_SECRET', ''),
 ];

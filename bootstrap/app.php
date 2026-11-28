@@ -16,6 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(prepend: [
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
         ]);
+        $middleware->appendToGroup('api', [
+            \App\Http\Middleware\EnsureAccountsApiCaller::class,
+        ]);
 
         // Custom middleware aliases used throughout routes/controllers
         $middleware->alias([
