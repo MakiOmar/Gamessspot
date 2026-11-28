@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\NextLoadPinRevealMail;
 use App\Mail\NextLoadSecurityAlertMail;
 use App\Models\Card;
 use App\Models\CardCategory;
@@ -184,9 +185,10 @@ class NextLoadAdminTest extends TestCase
         $this->postJson(route('manager.next-load.links.restock', $category), ['quantity' => 500])->assertStatus(422);
     }
 
-    public function test_release_and_audited_reveal(): void
+    public function test_release_and_audited_reveal_emails_pin_without_returning_it(): void
     {
         Mail::fake();
+        config(['services.nextload.pin_reveal_email' => 'pins@example.com']);
         Settings::set('orders.notification_email', 'ops@example.com');
         Settings::set('notifications.email_enabled', true);
 
@@ -197,8 +199,14 @@ class NextLoadAdminTest extends TestCase
 
         $this->postJson(route('manager.next-load.orders.reveal', [$order, $item]), ['reason' => 'Customer support ticket 12'])
             ->assertOk()
-            ->assertJsonPath('pin', 'PIN-ADMIN-1');
+            ->assertJsonMissing(['pin', 'serial'])
+            ->assertJsonPath('success', true);
         $this->assertDatabaseHas('system_activity_logs', ['action' => 'next_load.pin_revealed', 'subject_id' => $order->id]);
+        Mail::assertSent(NextLoadPinRevealMail::class, function (NextLoadPinRevealMail $mail) {
+            return $mail->hasTo('pins@example.com')
+                && $mail->item->pin === 'PIN-ADMIN-1'
+                && $mail->reason === 'Customer support ticket 12';
+        });
         Mail::assertSent(NextLoadSecurityAlertMail::class, function (NextLoadSecurityAlertMail $mail) {
             $body = implode(' ', array_map(fn ($v) => (string) $v, $mail->details));
 
@@ -214,8 +222,9 @@ class NextLoadAdminTest extends TestCase
         $this->postJson(route('manager.next-load.orders.release', $order))->assertStatus(422);
     }
 
-    public function test_reveal_requires_admin_role_and_reason(): void
+    public function test_reveal_requires_admin_role_reason_and_configured_email(): void
     {
+        config(['services.nextload.pin_reveal_email' => 'pins@example.com']);
         $category = $this->linkedCategory();
         $order = $this->completeOrder($category);
         $item = $order->items()->first();
@@ -229,6 +238,11 @@ class NextLoadAdminTest extends TestCase
             ->postJson(route('manager.next-load.orders.reveal', [$order, $item]))
             ->assertStatus(422)
             ->assertJsonValidationErrors(['reason']);
+
+        config(['services.nextload.pin_reveal_email' => '']);
+        $this->postJson(route('manager.next-load.orders.reveal', [$order, $item]), ['reason' => 'need the code'])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
     }
 
     public function test_unrecordable_manager_sale_is_held_not_released_on_refresh(): void

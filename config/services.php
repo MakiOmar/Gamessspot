@@ -63,6 +63,8 @@ return [
         'allow_loss' => filter_var(env('NEXTLOAD_ALLOW_LOSS', false), FILTER_VALIDATE_BOOL),
         // Secret for the login-free /nextload/diagnostics page (?key=…); empty disables the page (404).
         'diagnostics_key' => env('NEXTLOAD_DIAGNOSTICS_KEY'),
+        // Admin "Email code" sends the PIN here only; never returned in the browser or to the clicker.
+        'pin_reveal_email' => env('NEXTLOAD_PIN_REVEAL_EMAIL'),
     ],
 
     // WooCommerce inventory webhook (App\Services\WebhookService).

@@ -2,14 +2,17 @@
 
 namespace App\Services\NextLoad;
 
+use App\Mail\NextLoadPinRevealMail;
 use App\Mail\NextLoadSecurityAlertMail;
 use App\Models\CardCategory;
 use App\Models\NextLoadOrder;
+use App\Models\NextLoadOrderItem;
 use App\Models\User;
 use App\Services\SettingsService;
 use App\Services\SystemActivityLogger;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use RuntimeException;
 
 /**
  * Immediate operator alerts for underpriced sale attempts, pin reveals, and held supplier codes.
@@ -47,12 +50,32 @@ class NextLoadSecurityAlert
     }
 
     /**
-     * Mail only — the caller must already have written next_load.pin_revealed (audit before reveal).
+     * Send the PIN to NEXTLOAD_PIN_REVEAL_EMAIL only. Caller must already have audited.
+     *
+     * @throws RuntimeException when the reveal mailbox is unset or the send fails
      */
-    public function mailPinRevealed(NextLoadOrder $order, string $reason, ?User $actor = null): void
+    public function mailPinToRevealInbox(NextLoadOrder $order, NextLoadOrderItem $item, string $reason, ?User $actor = null): void
+    {
+        $to = trim((string) config('services.nextload.pin_reveal_email', ''));
+        if ($to === '' || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('NEXTLOAD_PIN_REVEAL_EMAIL is not configured.');
+        }
+
+        try {
+            Mail::to($to)->sendNow(new NextLoadPinRevealMail($order, $item, $reason, $actor));
+        } catch (\Throwable $e) {
+            Log::warning('Next Load PIN reveal mail failed', ['reference' => $order->reference, 'error' => $e->getMessage()]);
+            throw new RuntimeException('Could not email the code to the configured address.', 0, $e);
+        }
+    }
+
+    /**
+     * PIN-free notice to the order notification inbox — the caller must already have audited.
+     */
+    public function mailPinRevealedAlert(NextLoadOrder $order, string $reason, ?User $actor = null): void
     {
         $this->mail(
-            'Next Load PIN revealed',
+            'Next Load code emailed to reveal inbox',
             [
                 'Reference' => $order->reference,
                 'Next Load id' => $order->next_load_order_id,

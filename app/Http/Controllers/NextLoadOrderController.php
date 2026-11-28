@@ -125,7 +125,14 @@ class NextLoadOrderController extends Controller
         ));
         $reason = trim($validated['reason']);
 
-        // No audit record, no reveal.
+        if (trim((string) config('services.nextload.pin_reveal_email', '')) === '') {
+            return response()->json(array(
+                'success' => false,
+                'message' => 'PIN reveal email is not configured (NEXTLOAD_PIN_REVEAL_EMAIL).',
+            ), 422);
+        }
+
+        // No audit record, no email.
         $this->activityLogger->log(
             'next_load.pin_revealed',
             'next_load_order',
@@ -134,9 +141,18 @@ class NextLoadOrderController extends Controller
             array('item_id' => $item->id, 'reason' => $reason),
         );
 
-        $this->alerts->mailPinRevealed($nextLoadOrder, $reason, $actor);
+        try {
+            $this->alerts->mailPinToRevealInbox($nextLoadOrder, $item, $reason, $actor);
+        } catch (\RuntimeException $e) {
+            return response()->json(array('success' => false, 'message' => $e->getMessage()), 422);
+        }
 
-        return response()->json(array('success' => true, 'serial' => $item->serial, 'pin' => $item->pin));
+        $this->alerts->mailPinRevealedAlert($nextLoadOrder, $reason, $actor);
+
+        return response()->json(array(
+            'success' => true,
+            'message' => 'Code emailed to the configured reveal address. It is not shown here.',
+        ));
     }
 
     private function audit(string $action, NextLoadOrder $order, array $meta = array()): void

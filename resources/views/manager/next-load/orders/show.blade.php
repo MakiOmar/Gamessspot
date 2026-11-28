@@ -64,7 +64,7 @@
     </div>
 
     <div class="col-lg-7">
-        {{-- Delivered codes: serials are masked; pins are only shown through the logged reveal --}}
+        {{-- Delivered codes: serials are masked; PINs are emailed to NEXTLOAD_PIN_REVEAL_EMAIL, never shown here --}}
         <div class="card">
             <div class="card-header"><strong>Delivered codes</strong></div>
             <div class="card-body p-0 table-responsive">
@@ -95,7 +95,7 @@
                                     @if ($canReveal)
                                         <button type="button" class="btn btn-xs btn-outline-dark nl-reveal"
                                                 data-url="{{ route('manager.next-load.orders.reveal', array($order, $item)) }}">
-                                            Reveal code
+                                            Email code
                                         </button>
                                     @endif
                                 </td>
@@ -130,16 +130,16 @@ jQuery(function ($) {
         });
     });
 
-    // Reveal is admin-only, requires a reason, and is audited before the PIN is returned.
+    // Admin-only: emails the PIN to NEXTLOAD_PIN_REVEAL_EMAIL; never shows it in the browser.
     $('.nl-reveal').on('click', function () {
         var url = $(this).data('url');
         Swal.fire({
-            title: 'Reveal this code?',
-            html: '<p class="small text-muted mb-2">An alert is sent to the notification address. The PIN is not emailed.</p>' +
+            title: 'Email this code?',
+            html: '<p class="small text-muted mb-2">The PIN is sent to the configured reveal inbox only. It will not appear on this page.</p>' +
                   '<input id="nl-reveal-reason" class="swal2-input" placeholder="Reason (required)" maxlength="500">',
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonText: 'Reveal',
+            confirmButtonText: 'Email code',
             showLoaderOnConfirm: true,
             preConfirm: function () {
                 var reason = ($('#nl-reveal-reason').val() || '').trim();
@@ -148,7 +148,7 @@ jQuery(function ($) {
                     return false;
                 }
                 return $.post(url, { reason: reason }).catch(function (xhr) {
-                    var msg = (xhr.responseJSON && (xhr.responseJSON.message || (xhr.responseJSON.errors && xhr.responseJSON.errors.reason && xhr.responseJSON.errors.reason[0]))) || 'Could not reveal the code.';
+                    var msg = (xhr.responseJSON && (xhr.responseJSON.message || (xhr.responseJSON.errors && xhr.responseJSON.errors.reason && xhr.responseJSON.errors.reason[0]))) || 'Could not email the code.';
                     Swal.showValidationMessage(msg);
                 });
             },
@@ -156,9 +156,9 @@ jQuery(function ($) {
         }).then(function (result) {
             if (!result.isConfirmed || !result.value) return;
             Swal.fire({
-                title: 'Code',
-                html: '<p class="small text-muted mb-1">Serial: ' + NextLoadUi.escapeHtml(result.value.serial || '—') + '</p>' +
-                      '<input type="text" class="form-control text-center text-monospace" readonly value="' + NextLoadUi.escapeHtml(result.value.pin) + '">',
+                icon: 'success',
+                title: 'Sent',
+                text: (result.value && result.value.message) || 'Code emailed to the configured address.',
                 confirmButtonText: 'Close'
             });
         });
