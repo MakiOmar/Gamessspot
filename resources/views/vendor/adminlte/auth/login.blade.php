@@ -337,7 +337,59 @@
                         </div>
                     @endif
 
-                    @if ($loginStep === 'password')
+                    @if ($loginStep === 'authenticator')
+                        @if (! empty($authenticatorEnrolling))
+                            <p class="text-muted small text-center mb-3">
+                                Scan this QR code with Google Authenticator, then enter the 6-digit code.
+                            </p>
+                            @if (! empty($authenticatorQr))
+                                <div class="text-center mb-3">
+                                    <div style="display:inline-block;background:#fff;padding:12px;border-radius:8px;">
+                                        <img src="{{ $authenticatorQr }}" width="200" height="200" alt="Google Authenticator QR code">
+                                    </div>
+                                </div>
+                            @endif
+                            @if (! empty($authenticatorSecret))
+                                <p class="text-center small mb-3">
+                                    Or enter this key manually:<br>
+                                    <code style="color:#fff;letter-spacing:1px;">{{ $authenticatorSecret }}</code>
+                                </p>
+                            @endif
+                        @else
+                            <p class="text-muted small text-center mb-3">
+                                Enter the 6-digit code from Google Authenticator.
+                            </p>
+                        @endif
+
+                        <form action="{{ route('manager.login.totp.verify') }}" method="post" data-otp-form>
+                            @csrf
+                            <div class="mb-3">
+                                <label for="authenticator-code" class="form-label">AUTHENTICATOR CODE</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-shield-halved"></i></span>
+                                    <input id="authenticator-code" type="text" inputmode="numeric" maxlength="16"
+                                           class="form-control @error('code') is-invalid @enderror"
+                                           name="code" required autofocus
+                                           autocomplete="one-time-code" placeholder="6-digit code">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-login pulse">
+                                Verify &amp; sign in <i class="fas fa-chevron-right ms-2"></i>
+                            </button>
+                        </form>
+
+                        @if (! empty($authenticatorEnrolling))
+                            <form action="{{ route('manager.login.totp.regenerate') }}" method="post" class="mt-3">
+                                @csrf
+                                <button type="submit" class="btn btn-outline-orange w-100">Use a new QR code</button>
+                            </form>
+                        @endif
+
+                        <form action="{{ route('manager.login.totp.cancel') }}" method="post" class="mt-3">
+                            @csrf
+                            <button type="submit" class="btn btn-link forgot-link w-100">Start over</button>
+                        </form>
+                    @elseif ($loginStep === 'password')
                         <form action="{{ route('manager.login.submit') }}" method="post">
                             @csrf
                             <div class="mb-3">

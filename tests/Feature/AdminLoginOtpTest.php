@@ -12,6 +12,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AdminLoginOtpTest extends TestCase
@@ -26,6 +27,7 @@ class AdminLoginOtpTest extends TestCase
         Mail::fake();
         Event::fake([MessageLogged::class]);
         config(['auth_otp.login_method' => 'otp']);
+        config(['auth_otp.totp_required' => false]);
         $this->adminRole = Role::firstOrCreate(['name' => 'admin']);
     }
 
@@ -247,7 +249,7 @@ class AdminLoginOtpTest extends TestCase
             try {
                 $service->verifyCode($user->email, '000000');
                 $this->fail('Expected ValidationException');
-            } catch (\Illuminate\Validation\ValidationException $e) {
+            } catch (ValidationException $e) {
                 $this->assertArrayHasKey('code', $e->errors());
             }
         }

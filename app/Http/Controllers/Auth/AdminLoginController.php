@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AdminLoginOtpService;
+use App\Services\AdminLoginTotpService;
 use App\Services\RolePermissionService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -16,6 +19,7 @@ class AdminLoginController extends Controller
 {
     public function __construct(
         private AdminLoginOtpService $otpService,
+        private AdminLoginTotpService $totp,
         private RolePermissionService $roles,
     ) {
         $this->middleware('guest:admin')->except('logout');
@@ -24,7 +28,7 @@ class AdminLoginController extends Controller
     /**
      * Show the manager (admin) login form.
      *
-     * @return \Illuminate\Http\Response
+     * @return Response
      */
     public function showLoginForm(Request $request)
     {
@@ -81,10 +85,8 @@ class AdminLoginController extends Controller
         if ($attemptResult) {
             $this->clearLoginAttempts($request);
             $user = Auth::guard('admin')->user();
-            $request->session()->regenerate();
-            $request->session()->put('admin_auth_at', now()->getTimestamp());
 
-            return $this->finishAdminLogin($user);
+            return $this->completeFirstFactor($request, $user);
         }
 
         $user = User::where('phone', $request->phone)->first();
@@ -174,18 +176,117 @@ class AdminLoginController extends Controller
                 ->withErrors($e->errors());
         }
 
-        Auth::guard('admin')->login($user);
         $request->session()->forget('login_otp_email');
-        $request->session()->regenerate();
-        $request->session()->put('admin_auth_at', now()->getTimestamp());
 
-        return $this->finishAdminLogin($user);
+        return $this->completeFirstFactor($request, $user);
+    }
+
+    /**
+     * QR setup on first sign-in, or a 6-digit challenge after that.
+     */
+    public function showAuthenticator()
+    {
+        $user = $this->totp->pendingUser();
+        if ($user === null) {
+            return redirect()
+                ->route('manager.login')
+                ->withErrors(['Sign in again to continue.']);
+        }
+
+        $enrolling = $user->totp_confirmed_at === null;
+        $secret = $enrolling ? $this->totp->provision($user) : null;
+
+        return response()
+            ->view('adminlte::auth.login', [
+                'loginStep' => 'authenticator',
+                'authenticatorEnrolling' => $enrolling,
+                'authenticatorQr' => $enrolling ? $this->totp->qrDataUri($user, $secret) : null,
+                'authenticatorSecret' => $enrolling ? $this->totp->formatSecret($secret) : null,
+                'loginMethod' => $this->loginMethod(),
+                'passwordLoginEnabled' => $this->passwordLoginEnabled(),
+                'otpLoginEnabled' => $this->otpLoginEnabled(),
+            ])
+            ->header('Cache-Control', 'no-cache, no-store, must-revalidate, private')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', '0');
+    }
+
+    public function verifyAuthenticator(Request $request)
+    {
+        $user = $this->totp->pendingUser();
+        if ($user === null) {
+            return redirect()
+                ->route('manager.login')
+                ->withErrors(['Sign in again to continue.']);
+        }
+
+        $data = $request->validate([
+            'code' => 'required|string|max:16',
+        ]);
+
+        if (! $this->totp->verify($user, $data['code'])) {
+            $failures = $this->totp->recordFailure();
+            Log::warning('Admin login authenticator rejected', [
+                'user_id' => $user->id,
+                'failures' => $failures,
+            ]);
+
+            if ($failures >= $this->totp->maxAttempts()) {
+                $this->totp->clearPending();
+
+                return redirect()
+                    ->route('manager.login')
+                    ->withErrors(['Too many invalid authenticator codes. Sign in again.']);
+            }
+
+            return redirect()
+                ->route('manager.login.totp')
+                ->withErrors(['code' => 'That authenticator code is not valid.']);
+        }
+
+        $this->totp->clearPending();
+        Log::info('Admin login authenticator accepted', [
+            'user_id' => $user->id,
+            'enrolled' => $user->totp_confirmed_at === null,
+        ]);
+
+        return $this->startAdminSession($request, $user->fresh() ?? $user);
+    }
+
+    public function regenerateAuthenticator()
+    {
+        $user = $this->totp->pendingUser();
+        if ($user === null) {
+            return redirect()
+                ->route('manager.login')
+                ->withErrors(['Sign in again to continue.']);
+        }
+
+        if ($user->totp_confirmed_at !== null) {
+            return redirect()
+                ->route('manager.login.totp')
+                ->withErrors(['This authenticator is already set up. Enter the current code.']);
+        }
+
+        $this->totp->regenerate($user);
+
+        return redirect()
+            ->route('manager.login.totp')
+            ->with('status', 'A new QR code is ready. Scan this one and ignore the previous code.')
+            ->with('status_level', 'success');
+    }
+
+    public function cancelAuthenticator()
+    {
+        $this->totp->clearPending();
+
+        return redirect()->route('manager.login');
     }
 
     /**
      * Log the admin out.
      *
-     * @return \Illuminate\Http\RedirectResponse
+     * @return RedirectResponse
      */
     public function logout(Request $request)
     {
@@ -197,9 +298,86 @@ class AdminLoginController extends Controller
     }
 
     /**
-     * After Auth::login / attempt: require a valid role, else log out.
+     * Email OTP or password already matched. Authenticator runs before the session starts.
      *
-     * @return \Illuminate\Http\RedirectResponse
+     * @return RedirectResponse
+     */
+    private function completeFirstFactor(Request $request, User $user)
+    {
+        if ((int) $user->is_active !== 1) {
+            Auth::guard('admin')->logout();
+
+            return redirect()->route('manager.login')->withErrors([
+                'phone' => 'Your account has been deactivated. Please contact support.',
+            ]);
+        }
+
+        if (! $this->totp->required()) {
+            return $this->startAdminSession($request, $user);
+        }
+
+        Auth::guard('admin')->logout();
+
+        $denied = $this->rejectUnlessStaff($user);
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        $request->session()->regenerate();
+        $this->totp->rememberPending($user);
+
+        return redirect()->route('manager.login.totp');
+    }
+
+    /**
+     * @return RedirectResponse
+     */
+    private function startAdminSession(Request $request, User $user)
+    {
+        Auth::guard('admin')->login($user);
+        $request->session()->regenerate();
+        $request->session()->put('admin_auth_at', now()->getTimestamp());
+
+        return $this->finishAdminLogin($user);
+    }
+
+    /**
+     * @return RedirectResponse|null
+     */
+    private function rejectUnlessStaff(User $user)
+    {
+        $user->loadMissing('roles');
+        $userRoles = $user->roles->pluck('name')->toArray();
+
+        if ($user->roles->isEmpty()) {
+            Log::warning('Login blocked before authenticator — no roles', [
+                'user_id' => $user->id,
+                'phone' => $user->phone,
+            ]);
+
+            return redirect()->route('manager.login')->withErrors([
+                'Your account has no roles assigned. Please contact an administrator.',
+            ]);
+        }
+
+        if ($this->roles->userCanAccessManager($user)) {
+            return null;
+        }
+
+        Log::warning('Login blocked before authenticator — not staff', [
+            'user_id' => $user->id,
+            'user_roles' => $userRoles,
+        ]);
+
+        return redirect()->route('manager.login')->withErrors([
+            'You do not have the required role to access this area. Your roles: '.implode(', ', $userRoles),
+        ]);
+    }
+
+    /**
+     * After Auth::login: require a valid role, else log out.
+     *
+     * @return RedirectResponse
      */
     private function finishAdminLogin(User $user)
     {

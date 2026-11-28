@@ -607,6 +607,16 @@ Route::prefix('manager')->group(function () {
     Route::post('/login/otp/verify', [AdminLoginController::class, 'verifyOtp'])
         ->middleware('throttle:auth-otp-verify')
         ->name('manager.login.otp.verify');
+    Route::get('/login/authenticator', [AdminLoginController::class, 'showAuthenticator'])
+        ->name('manager.login.totp');
+    Route::post('/login/authenticator', [AdminLoginController::class, 'verifyAuthenticator'])
+        ->middleware('throttle:auth-totp')
+        ->name('manager.login.totp.verify');
+    Route::post('/login/authenticator/regenerate', [AdminLoginController::class, 'regenerateAuthenticator'])
+        ->middleware('throttle:auth-totp')
+        ->name('manager.login.totp.regenerate');
+    Route::post('/login/authenticator/cancel', [AdminLoginController::class, 'cancelAuthenticator'])
+        ->name('manager.login.totp.cancel');
     Route::post('/logout', [AdminLoginController::class, 'logout'])->name('manager.logout');
 
     // Group routes that require a staff session on the admin guard.
@@ -799,6 +809,7 @@ Route::prefix('manager')->group(function () {
                 Route::post('/store', [UserController::class, 'store'])->name('manager.users.store');
                 Route::delete('/delete/{id}', [UserController::class, 'destroy'])->name('users.delete');
                 Route::post('/toggle-status/{id}', [UserController::class, 'toggleStatus'])->name('users.toggleStatus');
+                Route::post('/{id}/reset-authenticator', [UserController::class, 'resetAuthenticator'])->name('manager.users.reset-authenticator');
             });
         });
 

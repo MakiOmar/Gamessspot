@@ -11,6 +11,10 @@
  * ADMIN_OTP_WHITELIST: comma-separated user_id:email pairs. When non-empty, only
  * those id+email matches may receive or verify a manager login code (empty = all
  * active staff with manager access, as before).
+ *
+ * STAFF_LOGIN_TOTP: after email OTP or phone/password succeeds, require a
+ * Google Authenticator code. First sign-in enrolls; later sign-ins challenge.
+ * Machine POST /api/login is not affected.
  */
 $whitelistRaw = (string) env('ADMIN_OTP_WHITELIST', '');
 $whitelist = [];
@@ -30,6 +34,15 @@ foreach (explode(',', $whitelistRaw) as $segment) {
 $method = strtolower(trim((string) env('STAFF_LOGIN_METHOD', 'otp')));
 if (! in_array($method, ['otp', 'password', 'both'], true)) {
     $method = 'otp';
+}
+
+$totpRaw = env('STAFF_LOGIN_TOTP');
+$totpRequired = $totpRaw === null || $totpRaw === ''
+    ? true
+    : filter_var($totpRaw, FILTER_VALIDATE_BOOLEAN);
+$totpIssuer = trim((string) env('STAFF_LOGIN_TOTP_ISSUER', 'Games Spot'));
+if ($totpIssuer === '') {
+    $totpIssuer = 'Games Spot';
 }
 
 return [
@@ -71,4 +84,19 @@ return [
      * staff/admin users (any role except customer). Customer emails stay editable.
      */
     'email_lock' => filter_var(env('ADMIN_EMAIL_LOCK', true), FILTER_VALIDATE_BOOLEAN),
+
+    /**
+     * Manager web login must finish with a Google Authenticator code.
+     * Unset or empty STAFF_LOGIN_TOTP stays on. Set false only as a break-glass.
+     */
+    'totp_required' => $totpRequired,
+
+    /** Name shown in the authenticator app. */
+    'totp_issuer' => $totpIssuer,
+
+    /** Minutes a half-finished sign-in may wait on the authenticator step. */
+    'totp_pending_minutes' => max(1, (int) env('STAFF_LOGIN_TOTP_PENDING_MINUTES', 10)),
+
+    /** Wrong authenticator codes before the sign-in must start over. */
+    'totp_max_attempts' => max(1, (int) env('STAFF_LOGIN_TOTP_MAX_ATTEMPTS', 5)),
 ];

@@ -72,6 +72,7 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'login_otp_hash',
+        'totp_secret',
     );
 
     /**
@@ -83,6 +84,9 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'login_otp_expires_at' => 'datetime',
         'auth_revoked_at' => 'datetime',
+        'totp_secret' => 'encrypted',
+        'totp_confirmed_at' => 'datetime',
+        'totp_last_timestamp' => 'integer',
         'password'          => 'hashed',
     );
 
