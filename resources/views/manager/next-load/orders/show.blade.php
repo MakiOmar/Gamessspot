@@ -36,9 +36,16 @@
                     <dt class="col-5">Attempts</dt><dd class="col-7">{{ $order->attempts }}</dd>
                     <dt class="col-5">Created</dt><dd class="col-7">{{ $order->created_at?->format('Y-m-d H:i:s') }}</dd>
                     <dt class="col-5">Completed</dt><dd class="col-7">{{ $order->completed_at?->format('Y-m-d H:i:s') ?? '—' }}</dd>
+                    @if ($order->held_at)
+                        <dt class="col-5">Held</dt>
+                        <dd class="col-7 text-danger">{{ $order->held_at->format('Y-m-d H:i:s') }}{{ $order->hold_reason ? ' — '.$order->hold_reason : '' }}</dd>
+                    @endif
                 </dl>
                 @if ($order->last_error)
                     <div class="alert alert-warning small mt-3 mb-0">{{ $order->last_error }}</div>
+                @endif
+                @if ($order->held_at)
+                    <div class="alert alert-danger small mt-3 mb-0">This code is held for an admin. It will not become sellable stock until released.</div>
                 @endif
             </div>
             <div class="card-footer">
@@ -85,10 +92,12 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <button type="button" class="btn btn-xs btn-outline-dark nl-reveal"
-                                            data-url="{{ route('manager.next-load.orders.reveal', array($order, $item)) }}">
-                                        Reveal code
-                                    </button>
+                                    @if ($canReveal)
+                                        <button type="button" class="btn btn-xs btn-outline-dark nl-reveal"
+                                                data-url="{{ route('manager.next-load.orders.reveal', array($order, $item)) }}">
+                                            Reveal code
+                                        </button>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -121,19 +130,26 @@ jQuery(function ($) {
         });
     });
 
-    // Reveal is audited server-side; confirm first so it is never accidental.
+    // Reveal is admin-only, requires a reason, and is audited before the PIN is returned.
     $('.nl-reveal').on('click', function () {
         var url = $(this).data('url');
         Swal.fire({
             title: 'Reveal this code?',
-            text: 'The reveal is recorded in the activity log with your name.',
+            html: '<p class="small text-muted mb-2">An alert is sent to the notification address. The PIN is not emailed.</p>' +
+                  '<input id="nl-reveal-reason" class="swal2-input" placeholder="Reason (required)" maxlength="500">',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Reveal',
             showLoaderOnConfirm: true,
             preConfirm: function () {
-                return $.post(url).catch(function (xhr) {
-                    Swal.showValidationMessage((xhr.responseJSON && xhr.responseJSON.message) || 'Could not reveal the code.');
+                var reason = ($('#nl-reveal-reason').val() || '').trim();
+                if (reason.length < 3) {
+                    Swal.showValidationMessage('Enter a reason (at least 3 characters).');
+                    return false;
+                }
+                return $.post(url, { reason: reason }).catch(function (xhr) {
+                    var msg = (xhr.responseJSON && (xhr.responseJSON.message || (xhr.responseJSON.errors && xhr.responseJSON.errors.reason && xhr.responseJSON.errors.reason[0]))) || 'Could not reveal the code.';
+                    Swal.showValidationMessage(msg);
                 });
             },
             allowOutsideClick: function () { return !Swal.isLoading(); }

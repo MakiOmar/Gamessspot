@@ -6,6 +6,7 @@ use App\Models\NextLoadOrder;
 use App\Models\NextLoadOrderItem;
 use App\Services\CardSourcingService;
 use App\Services\NextLoad\NextLoadPurchaseService;
+use App\Services\NextLoad\NextLoadSecurityAlert;
 use App\Services\SystemActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class NextLoadOrderController extends Controller
         private readonly NextLoadPurchaseService $purchases,
         private readonly CardSourcingService $sales,
         private readonly SystemActivityLogger $activityLogger,
+        private readonly NextLoadSecurityAlert $alerts,
     ) {
     }
 
@@ -62,7 +64,10 @@ class NextLoadOrderController extends Controller
     {
         $nextLoadOrder->load(array('category:id,name', 'requester:id,name', 'items.card:id,next_load_order_item_id,status'));
 
-        return view('manager.next-load.orders.show', array('order' => $nextLoadOrder));
+        return view('manager.next-load.orders.show', array(
+            'order' => $nextLoadOrder,
+            'canReveal' => auth('admin')->user()?->hasRole('admin') ?? false,
+        ));
     }
 
     public function refresh(NextLoadOrder $nextLoadOrder): JsonResponse
@@ -76,9 +81,12 @@ class NextLoadOrderController extends Controller
 
         if ($order->isComplete() && $order->awaitsManagerSale()) {
             $sale = $this->sales->recordPendingSale($order);
-            $message .= $sale
-                ? '. Sale #'.$sale->id.' recorded in the Sell Log.'
-                : '. The sale could not be recorded; use Release to stock if the code should be sold again.';
+            if ($sale) {
+                $message .= '. Sale #'.$sale->id.' recorded in the Sell Log.';
+            } else {
+                $this->sales->holdUnrecordableSale($order->refresh(), 'Manager sale could not be recorded in the Sell Log.');
+                $message .= '. The sale could not be recorded; the code is held for an admin.';
+            }
         }
 
         return response()->json(array('success' => true, 'message' => $message));
@@ -96,18 +104,37 @@ class NextLoadOrderController extends Controller
             return response()->json(array('success' => false, 'message' => 'This code belonged to a manager sale, so it was recorded in the Sell Log instead of going to stock.'), 422);
         }
 
-        $released = $this->purchases->releaseToStock($nextLoadOrder);
+        $released = $this->purchases->releaseToStock($nextLoadOrder->refresh());
+        if ($nextLoadOrder->refresh()->held_at) {
+            $nextLoadOrder->update(array('held_at' => null, 'hold_reason' => null));
+        }
         $this->audit('next_load.released_to_stock', $nextLoadOrder, array('count' => $released));
 
         return response()->json(array('success' => true, 'message' => $released.' code(s) added to stock.'));
     }
 
-    public function reveal(NextLoadOrder $nextLoadOrder, NextLoadOrderItem $item): JsonResponse
+    public function reveal(Request $request, NextLoadOrder $nextLoadOrder, NextLoadOrderItem $item): JsonResponse
     {
         abort_unless((int) $item->next_load_order_id === (int) $nextLoadOrder->id, 404);
 
+        $actor = $request->user('admin');
+        abort_unless($actor && $actor->hasRole('admin'), 403);
+
+        $validated = $request->validate(array(
+            'reason' => 'required|string|min:3|max:500',
+        ));
+        $reason = trim($validated['reason']);
+
         // No audit record, no reveal.
-        $this->activityLogger->log('next_load.pin_revealed', 'next_load_order', (int) $nextLoadOrder->id, $nextLoadOrder->reference, array('item_id' => $item->id));
+        $this->activityLogger->log(
+            'next_load.pin_revealed',
+            'next_load_order',
+            (int) $nextLoadOrder->id,
+            $nextLoadOrder->reference,
+            array('item_id' => $item->id, 'reason' => $reason),
+        );
+
+        $this->alerts->mailPinRevealed($nextLoadOrder, $reason, $actor);
 
         return response()->json(array('success' => true, 'serial' => $item->serial, 'pin' => $item->pin));
     }

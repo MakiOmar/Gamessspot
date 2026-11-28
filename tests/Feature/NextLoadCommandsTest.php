@@ -93,7 +93,7 @@ class NextLoadCommandsTest extends TestCase
         $this->assertSame(0, Order::whereIn('card_id', Card::where('card_category_id', $this->category->id)->pluck('id'))->count());
     }
 
-    public function test_poll_releases_to_stock_when_the_delayed_sale_cannot_be_recorded(): void
+    public function test_poll_holds_when_the_delayed_sale_cannot_be_recorded(): void
     {
         $order = $this->inProgressOrder(null, null, [
             'card_category_id' => $this->category->id,
@@ -106,8 +106,11 @@ class NextLoadCommandsTest extends TestCase
 
         $this->artisan('nextload:poll')->assertSuccessful();
 
-        $this->assertNotNull($order->refresh()->consumed_at);
-        $this->assertSame(1, Card::where('card_category_id', $this->category->id)->where('status', true)->count());
+        $order->refresh();
+        $this->assertNull($order->consumed_at);
+        $this->assertNotNull($order->held_at);
+        $this->assertSame(0, Card::where('card_category_id', $this->category->id)->where('status', true)->count());
+        $this->assertDatabaseHas('system_activity_logs', ['action' => 'next_load.sale_held', 'subject_id' => $order->id]);
     }
 
     public function test_poll_keeps_storefront_codes_for_the_waiting_sale(): void

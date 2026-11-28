@@ -212,6 +212,43 @@ class NextLoadSaleTest extends TestCase
         Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), 'CreateOrder'));
     }
 
+    public function test_sale_refuses_price_above_dollar_cost_but_below_local_cost(): void
+    {
+        // Supplier charges ~187 USD; with rate 56 that is ~10,472 local. Typed 200 looks fine vs dollars.
+        config(['services.nextload.exchange_rate' => '56']);
+        \Rawilk\Settings\Facades\Settings::set('nextload.exchange_rate', '56');
+        $this->productPrice = '187.000';
+        $this->category->forceFill(['price' => 14000, 'supplier_cost' => '187.000'])->save();
+
+        $payload = $this->storefrontPayload();
+        $payload['price'] = 200;
+
+        $this->sell($payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['price']);
+
+        Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), 'CreateOrder'));
+        $this->assertSame(0, NextLoadOrder::where('card_category_id', $this->category->id)->count());
+        $this->assertDatabaseHas('system_activity_logs', ['action' => 'next_load.sale_price_refused']);
+    }
+
+    public function test_sale_refuses_price_far_below_category_list_price(): void
+    {
+        $this->productPrice = '10.000';
+        $this->category->forceFill(['price' => 14000, 'supplier_cost' => '10.000'])->save();
+        Cache::put(NextLoadCatalog::BALANCE_CACHE_KEY, '500.000', 60);
+
+        $payload = $this->storefrontPayload();
+        $payload['price'] = 6000; // above local cost (10) but below half of 14000 (7000)
+
+        $this->sell($payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['price']);
+
+        Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), 'CreateOrder'));
+        $this->assertSame(0, NextLoadOrder::where('card_category_id', $this->category->id)->count());
+    }
+
     public function test_out_of_stock_product_is_hidden_and_never_bought(): void
     {
         $this->productPrice = '10.000';

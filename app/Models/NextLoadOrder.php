@@ -31,7 +31,7 @@ class NextLoadOrder extends Model
         'reference', 'next_load_order_id', 'card_category_id', 'product_id', 'product_name',
         'quantity', 'delivered_quantity', 'status', 'purpose', 'card_price', 'order_amount',
         'storefront_order_id', 'storefront_line_key', 'requested_by', 'sale_context', 'attempts', 'last_error',
-        'next_poll_at', 'completed_at', 'consumed_at',
+        'next_poll_at', 'completed_at', 'consumed_at', 'held_at', 'hold_reason',
     ];
 
     protected $casts = [
@@ -43,6 +43,7 @@ class NextLoadOrder extends Model
         'next_poll_at' => 'datetime',
         'completed_at' => 'datetime',
         'consumed_at' => 'datetime',
+        'held_at' => 'datetime',
     ];
 
     public function category(): BelongsTo
@@ -84,7 +85,13 @@ class NextLoadOrder extends Model
         return $this->purpose === self::PURPOSE_SALE
             && ! $this->storefront_order_id
             && ! empty($this->sale_context)
-            && $this->consumed_at === null;
+            && $this->consumed_at === null
+            && $this->held_at === null;
+    }
+
+    public function isHeld(): bool
+    {
+        return $this->held_at !== null;
     }
 
     /** Items not yet turned into a Card row. */

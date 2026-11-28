@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\NextLoadSecurityAlertMail;
 use App\Models\Card;
 use App\Models\CardCategory;
 use App\Models\NextLoadOrder;
@@ -14,7 +15,9 @@ use App\Services\RolePermissionService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Rawilk\Settings\Facades\Settings;
 use Tests\TestCase;
 
 /**
@@ -183,22 +186,89 @@ class NextLoadAdminTest extends TestCase
 
     public function test_release_and_audited_reveal(): void
     {
+        Mail::fake();
+        Settings::set('orders.notification_email', 'ops@example.com');
+        Settings::set('notifications.email_enabled', true);
+
         $category = $this->linkedCategory();
         $order = $this->completeOrder($category);
         $item = $order->items()->first();
         $this->actingAs($this->admin, 'admin');
 
-        $this->postJson(route('manager.next-load.orders.reveal', [$order, $item]))
+        $this->postJson(route('manager.next-load.orders.reveal', [$order, $item]), ['reason' => 'Customer support ticket 12'])
             ->assertOk()
             ->assertJsonPath('pin', 'PIN-ADMIN-1');
         $this->assertDatabaseHas('system_activity_logs', ['action' => 'next_load.pin_revealed', 'subject_id' => $order->id]);
+        Mail::assertSent(NextLoadSecurityAlertMail::class, function (NextLoadSecurityAlertMail $mail) {
+            $body = implode(' ', array_map(fn ($v) => (string) $v, $mail->details));
+
+            return ! str_contains($body, 'PIN-ADMIN-1')
+                && ($mail->details['Reason'] ?? null) === 'Customer support ticket 12';
+        });
 
         $other = $this->completeOrder($category, 'PIN-ADMIN-2');
-        $this->postJson(route('manager.next-load.orders.reveal', [$other, $item]))->assertNotFound();
+        $this->postJson(route('manager.next-load.orders.reveal', [$other, $item]), ['reason' => 'wrong order'])->assertNotFound();
 
         $this->postJson(route('manager.next-load.orders.release', $order))->assertOk();
         $this->assertSame(1, Card::where('next_load_order_item_id', $item->id)->where('status', true)->count());
         $this->postJson(route('manager.next-load.orders.release', $order))->assertStatus(422);
+    }
+
+    public function test_reveal_requires_admin_role_and_reason(): void
+    {
+        $category = $this->linkedCategory();
+        $order = $this->completeOrder($category);
+        $item = $order->items()->first();
+
+        $staff = $this->userWithCapabilities(['access-dashboard', 'manage-gift-cards', 'manage-next-load'], 'sales');
+        $this->actingAs($staff, 'admin')
+            ->postJson(route('manager.next-load.orders.reveal', [$order, $item]), ['reason' => 'looking up a code'])
+            ->assertForbidden();
+
+        $this->actingAs($this->admin, 'admin')
+            ->postJson(route('manager.next-load.orders.reveal', [$order, $item]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['reason']);
+    }
+
+    public function test_unrecordable_manager_sale_is_held_not_released_on_refresh(): void
+    {
+        Mail::fake();
+        Settings::set('orders.notification_email', 'ops@example.com');
+        Settings::set('notifications.email_enabled', true);
+
+        $category = $this->linkedCategory();
+        $store = StoresProfile::factory()->create();
+        $this->createResponses[] = ['status' => 'Success', 'data' => [
+            'order_id' => 5555, 'status' => 'InProgress', 'quantity' => 0, 'card_price' => '0.000', 'items' => [],
+        ]];
+        $this->actingAs($this->admin, 'admin');
+
+        $this->postJson(route('manager.orders.sell.card'), [
+            'card_category_id' => $category->id,
+            'store_profile_id' => $store->id,
+            'buyer_phone' => '01099990001',
+            'buyer_name' => 'Broken Store',
+            'price' => 100,
+        ])->assertStatus(202);
+
+        $supplierOrder = NextLoadOrder::where('card_category_id', $category->id)->sole();
+        $store->delete();
+
+        $this->fetchResponses[] = ['status' => 'Success', 'data' => [[
+            'status' => 'Complete', 'price' => '0.000', 'totalamount' => '0.000',
+            'items' => [['product_sn' => 'SN', 'product_pin' => 'PIN-HOLD-'.uniqid(), 'price' => '0.000']],
+        ]]];
+
+        $this->postJson(route('manager.next-load.orders.refresh', $supplierOrder))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $supplierOrder->refresh();
+        $this->assertNotNull($supplierOrder->held_at);
+        $this->assertNull($supplierOrder->consumed_at);
+        $this->assertSame(0, Card::where('card_category_id', $category->id)->where('status', true)->count());
+        Mail::assertSent(NextLoadSecurityAlertMail::class);
     }
 
     public function test_pending_manager_sale_is_recorded_when_refresh_completes_it(): void
@@ -290,8 +360,19 @@ class NextLoadAdminTest extends TestCase
 
     private function userWithRole(string $roleName): User
     {
+        return $this->userWithCapabilities(
+            app(RolePermissionService::class)->defaultMatrix()[$roleName] ?? [],
+            $roleName
+        );
+    }
+
+    /**
+     * @param  list<string>  $capabilities
+     */
+    private function userWithCapabilities(array $capabilities, string $roleName): User
+    {
         $role = Role::firstOrCreate(['name' => $roleName]);
-        $role->capabilities = app(RolePermissionService::class)->defaultMatrix()[$roleName] ?? [];
+        $role->capabilities = $capabilities;
         $role->save();
         $user = User::factory()->create();
         $user->roles()->sync([$role->id]);

@@ -99,6 +99,16 @@ class ManagerAccessContainmentTest extends TestCase
             ->assertJson(['success' => true]);
     }
 
+    public function test_sell_card_rejects_price_far_below_category_list_price(): void
+    {
+        [$seller, $payload] = $this->sellCardFixture(cost: 10, categoryPrice: 14000);
+
+        $this->actingAs($seller, 'admin')
+            ->postJson(route('manager.orders.sell.card'), array_merge($payload, ['price' => 6000]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['price']);
+    }
+
     public function test_cards_index_requires_manage_gift_cards(): void
     {
         $role = Role::firstOrCreate(['name' => 'no-cards-'.$this->tag]);
@@ -127,16 +137,17 @@ class ManagerAccessContainmentTest extends TestCase
     /**
      * @return array{0: User, 1: array<string, mixed>}
      */
-    private function sellCardFixture(float $cost): array
+    private function sellCardFixture(float $cost, ?float $categoryPrice = null): array
     {
         $store = StoresProfile::factory()->create();
         $category = CardCategory::create([
-            'name' => 'Contain '.$this->tag,
-            'price' => max(100, $cost + 20),
+            'name' => 'Contain '.$this->tag.uniqid(),
+            // Half the list price must not block a sale at cost.
+            'price' => $categoryPrice ?? ($cost * 2),
             'supplier_mode' => CardCategory::MODE_LOCAL_ONLY,
         ]);
         Card::create([
-            'code' => 'C-'.$this->tag,
+            'code' => 'C-'.$this->tag.uniqid(),
             'cost' => $cost,
             'card_category_id' => $category->id,
             'status' => true,

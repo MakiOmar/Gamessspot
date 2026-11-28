@@ -68,6 +68,7 @@ class NextLoadSyncService
         NextLoadOrder::query()
             ->where('status', NextLoadOrder::STATUS_COMPLETE)
             ->whereNull('consumed_at')
+            ->whereNull('held_at')
             ->whereNull('storefront_order_id')
             ->where('updated_at', '<=', now()->subMinutes(5))
             ->limit($limit)
@@ -80,20 +81,37 @@ class NextLoadSyncService
     }
 
     /**
-     * A delivered manager sale becomes that sale; restock orders, old rows without sale details and sales that
-     * cannot be recorded go to stock.
+     * A delivered manager sale becomes that sale. Restock and legacy rows without sale details go to stock.
+     * A manager sale that cannot be recorded is held for an admin (never auto-released).
      *
      * @param  array<string, int>  $stats
      */
     public function settleCompleted(NextLoadOrder $order, array &$stats): void
     {
+        if ($order->isHeld() || $order->consumed_at) {
+            return;
+        }
+
         if ($order->awaitsManagerSale() && $this->sales->recordPendingSale($order)) {
             $stats['recorded']++;
 
             return;
         }
 
-        $stats['released'] += $this->releaseIfOrphaned($order->refresh());
+        $order->refresh();
+        if (
+            $order->purpose === NextLoadOrder::PURPOSE_SALE
+            && ! $order->storefront_order_id
+            && ! empty($order->sale_context)
+            && ! $order->consumed_at
+            && ! $order->isHeld()
+        ) {
+            $this->sales->holdUnrecordableSale($order, 'Manager sale could not be recorded in the Sell Log.');
+
+            return;
+        }
+
+        $stats['released'] += $this->releaseIfOrphaned($order);
     }
 
     /**
@@ -201,7 +219,7 @@ class NextLoadSyncService
     private function releaseIfOrphaned(NextLoadOrder $order): int
     {
         $orphaned = $order->purpose === NextLoadOrder::PURPOSE_RESTOCK || ! $order->storefront_order_id;
-        if (! $orphaned || $order->consumed_at || ! $order->unconvertedItems()->exists()) {
+        if (! $orphaned || $order->consumed_at || $order->isHeld() || ! $order->unconvertedItems()->exists()) {
             return 0;
         }
 
