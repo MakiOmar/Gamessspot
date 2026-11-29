@@ -24,7 +24,6 @@ use App\Jobs\SendInventoryWebhookJob;
 use App\Jobs\NotifyPosOrderUndoneJob;
 use App\Services\CacheManager;
 use App\Services\CardSourcingService;
-use App\Services\NextLoad\NextLoadCatalog;
 use App\Models\CardCategory;
 use App\Services\AccountLoginCodeService;
 use App\Support\PhoneUserResolver;
@@ -1205,7 +1204,7 @@ class OrderController extends Controller
 
         $category = CardCategory::withAvailableCount()->findOrFail($validatedData['category_id']);
         $local = $category->usesLocalStock() ? (int) $category->available_count : 0;
-        $supplier = app(NextLoadCatalog::class)->supplierStock($category);
+        $supplier = app(CardSourcingService::class)->supplierStock($category);
 
         return response()->json([
             'stock'              => $local + $supplier,
@@ -1245,7 +1244,7 @@ class OrderController extends Controller
             ?? ('card|category:'.$validatedData['card_category_id']);
 
         try {
-            // Local stock and/or Next Load, depending on the category sourcing mode.
+            // Local stock; supplier (Next Load) only when that package is installed.
             $result = app(CardSourcingService::class)->sell($validatedData, $lineKey, $isStorefront, Auth::id());
 
             return response()->json($result['body'], $result['status']);

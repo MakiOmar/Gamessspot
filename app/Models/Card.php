@@ -61,8 +61,4 @@ class Card extends Model
         return $this->belongsTo(CardCategory::class, 'card_category_id');
     }
 
-    public function nextLoadOrderItem()
-    {
-        return $this->belongsTo(NextLoadOrderItem::class, 'next_load_order_item_id');
-    }
 }

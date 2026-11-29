@@ -53,14 +53,6 @@
                 <td>
                     <button class="btn btn-warning btn-sm" onclick="openEditModal({{ $category->id }})">Edit</button>
                     <button class="btn btn-danger btn-sm" onclick="confirmDelete({{ $category->id }})">Delete</button>
-                    {{-- Next Load sourcing settings live on their own page --}}
-                    @can('manage-next-load')
-                        @if ($category->next_load_product_id)
-                            <a class="btn btn-info btn-sm" href="{{ route('manager.next-load.links.edit', $category->id) }}">Supplier: {{ str_replace('_', ' ', $category->supplier_mode) }}</a>
-                        @else
-                            <a class="btn btn-outline-info btn-sm" href="{{ route('manager.next-load.links.create') }}">Link supplier</a>
-                        @endif
-                    @endcan
                 </td>
             </tr>
             @endforeach
@@ -104,7 +96,7 @@
                     {{-- Overrides for the brand/country grouping on Sell Gift Cards and the shop, and the generated artwork --}}
                     <fieldset class="border rounded p-3 mb-3">
                         <legend class="w-auto px-2 h6 mb-0">Brand and country</legend>
-                        <p class="small text-muted">Read from the category name (or the Next Load product name). Change them only if the card is grouped under the wrong brand or country.</p>
+                        <p class="small text-muted">Read from the category name. Change them only if the card is grouped under the wrong brand or country.</p>
                         <div class="row">
                             <div class="col-md-4 mb-3 mb-md-0">
                                 <label for="art_brand" class="form-label">Brand</label>

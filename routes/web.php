@@ -9,7 +9,6 @@ use App\Http\Controllers\TraderController;
 use App\Http\Controllers\TraderPaymentController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderExportController;
-use App\Http\Controllers\NextLoadDiagnosticsController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserHistoryController;
 use App\Http\Controllers\StoreProfileController;
@@ -20,9 +19,6 @@ use App\Http\Controllers\MasterController;
 use App\Http\Controllers\CardCategoryController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\GiftCardSellLogController;
-use App\Http\Controllers\NextLoadController;
-use App\Http\Controllers\NextLoadLinkController;
-use App\Http\Controllers\NextLoadOrderController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceRepairController;
 use App\Http\Controllers\PublicDeviceController;
@@ -33,11 +29,6 @@ use App\Http\Controllers\ReviewController;
 Route::get('/', function () {
     return view('welcome');
 });
-
-// Read-only Next Load API check; no login, gated by NEXTLOAD_DIAGNOSTICS_KEY (?key=…), 404 when unset.
-Route::get('/nextload/diagnostics', NextLoadDiagnosticsController::class)
-    ->middleware('throttle:6,1')
-    ->name('nextload.diagnostics');
 
 // Diagnostics below expose config, sessions and user rows: admins with manage-options only.
 $diagnosticsMiddleware = ['auth:admin', 'can:manage-options'];
@@ -843,32 +834,6 @@ Route::prefix('manager')->group(function () {
             Route::get('/gift-cards/sell-log', [GiftCardSellLogController::class, 'index'])
                 ->middleware('can:view-sell-log')
                 ->name('manager.gift-cards.sell-log');
-        });
-
-        // Next Load gift card supplier (docs/NEXTLOAD.md)
-        Route::middleware('can:manage-next-load')->prefix('next-load')->name('manager.next-load.')->group(function () {
-            Route::get('/', [NextLoadController::class, 'index'])->name('index');
-            Route::post('/test', [NextLoadController::class, 'test'])->name('test');
-            Route::post('/refresh-balance', [NextLoadController::class, 'refreshBalance'])->name('refresh-balance');
-            Route::post('/sync-products', [NextLoadController::class, 'syncProducts'])->name('sync-products');
-            Route::get('/products', [NextLoadController::class, 'products'])->name('products');
-
-            Route::get('/links/new', [NextLoadLinkController::class, 'create'])->name('links.create');
-            Route::get('/links/art-preview', [NextLoadLinkController::class, 'artPreview'])->name('links.art-preview');
-            Route::post('/links', [NextLoadLinkController::class, 'store'])->name('links.store');
-            Route::get('/links/{cardCategory}', [NextLoadLinkController::class, 'edit'])->whereNumber('cardCategory')->name('links.edit');
-            Route::put('/links/{cardCategory}', [NextLoadLinkController::class, 'update'])->whereNumber('cardCategory')->name('links.update');
-            Route::delete('/links/{cardCategory}', [NextLoadLinkController::class, 'destroy'])->whereNumber('cardCategory')->name('links.destroy');
-            Route::post('/links/{cardCategory}/restock', [NextLoadLinkController::class, 'restock'])->whereNumber('cardCategory')->name('links.restock');
-
-            Route::get('/orders', [NextLoadOrderController::class, 'index'])->name('orders.index');
-            Route::get('/orders/{nextLoadOrder}', [NextLoadOrderController::class, 'show'])->whereNumber('nextLoadOrder')->name('orders.show');
-            Route::post('/orders/{nextLoadOrder}/refresh', [NextLoadOrderController::class, 'refresh'])->whereNumber('nextLoadOrder')->name('orders.refresh');
-            Route::post('/orders/{nextLoadOrder}/release', [NextLoadOrderController::class, 'release'])->whereNumber('nextLoadOrder')->name('orders.release');
-            Route::post('/orders/{nextLoadOrder}/items/{item}/reveal', [NextLoadOrderController::class, 'reveal'])
-                ->whereNumber(array('nextLoadOrder', 'item'))
-                ->middleware('throttle:30,1')
-                ->name('orders.reveal');
         });
 
         // Resource routes

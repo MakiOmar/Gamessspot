@@ -57,11 +57,6 @@ class CardCategory extends Model
         return $this->supplier_mode !== self::MODE_SUPPLIER_ONLY;
     }
 
-    public function nextLoadOrders()
-    {
-        return $this->hasMany(NextLoadOrder::class, 'card_category_id');
-    }
-
     /**
      * POS variation the shop should sell, or null so it falls back to the shared gift-card product.
      */
