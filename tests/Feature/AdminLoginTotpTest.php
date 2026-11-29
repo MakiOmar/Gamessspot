@@ -247,50 +247,14 @@ class AdminLoginTotpTest extends TestCase
             ->assertRedirect(route('manager.dashboard'));
     }
 
-    public function test_admin_can_reset_authenticator_and_force_a_new_qr(): void
+    public function test_dashboard_cannot_reset_authenticator(): void
     {
         $user = $this->staff();
-        $this->issueOtp($user);
-        $this->passOtp($user);
-        $this->get(route('manager.login.totp'));
-        $this->post(route('manager.login.totp.verify'), ['code' => $this->currentCode($user)]);
-        $this->post(route('manager.logout'));
-
         $admin = $this->staff();
+
         $this->actingAs($admin, 'admin')
-            ->post(route('manager.users.reset-authenticator', $user->id))
-            ->assertRedirect();
-
-        $this->actingAsGuest('admin');
-
-        $user->refresh();
-        $this->assertNull($user->totp_secret);
-        $this->assertNull($user->totp_confirmed_at);
-        $this->assertNotNull($user->auth_revoked_at);
-
-        $this->issueOtp($user);
-        $this->passOtp($user)->assertRedirect(route('manager.login.totp'));
-        $this->get(route('manager.login.totp'))
-            ->assertOk()
-            ->assertSee('Scan this QR code', false);
-    }
-
-    public function test_non_admin_cannot_reset_authenticator(): void
-    {
-        $role = Role::firstOrCreate(
-            ['name' => 'desk-totp-test'],
-            ['capabilities' => ['access-dashboard', 'manage-users']]
-        );
-        $actor = User::factory()->create([
-            'email' => 'desk_'.uniqid().'@example.com',
-            'is_active' => 1,
-        ]);
-        $actor->roles()->attach($role->id);
-        $user = $this->staff();
-
-        $this->actingAs($actor, 'admin')
-            ->post(route('manager.users.reset-authenticator', $user->id))
-            ->assertForbidden();
+            ->post('/manager/users/'.$user->id.'/reset-authenticator')
+            ->assertNotFound();
     }
 
     public function test_otp_mail_is_unchanged_by_the_authenticator_step(): void

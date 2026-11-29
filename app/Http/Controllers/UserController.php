@@ -6,10 +6,8 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use App\Models\StoresProfile;
 use App\Models\Role;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use App\Services\AdminLoginTotpService;
 use App\Services\CacheManager;
 use App\Services\RolePermissionService;
 use App\Services\UserAccessRevoker;
@@ -219,28 +217,6 @@ class UserController extends Controller
             return response()->json(array( 'message' => 'User updated successfully' ));
         }
         return redirect()->back()->with('success', 'User updated successfully');
-    }
-
-    /**
-     * Clear Google Authenticator so the next manager sign-in enrolls again.
-     * Open web sessions for that user end. API tokens are left in place.
-     */
-    public function resetAuthenticator($id)
-    {
-        $actor = Auth::guard('admin')->user() ?? Auth::user();
-        if ($actor === null || ! $actor->roles->contains('name', 'admin')) {
-            abort(403);
-        }
-
-        $user = User::query()->findOrFail($id);
-        app(AdminLoginTotpService::class)->reset($user);
-
-        Log::info('Admin authenticator reset', [
-            'actor_id' => $actor->id,
-            'user_id' => $user->id,
-        ]);
-
-        return redirect()->back()->with('success', 'Google Authenticator was reset. They must set it up again at the next sign-in.');
     }
 
     public function store(Request $request)

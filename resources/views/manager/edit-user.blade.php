@@ -85,23 +85,5 @@
             <button type="submit" class="btn btn-primary">Save</button>
         </div>
     </form>
-
-    @if(Auth::user() && Auth::user()->roles->contains('name', 'admin'))
-        <div class="card mt-4">
-            <div class="card-body">
-                <h5>Google Authenticator</h5>
-                @if($user->totp_confirmed_at)
-                    <p class="mb-3">Set up {{ $user->totp_confirmed_at->format('Y-m-d H:i') }}. Resetting signs them out and asks them to scan a new QR code on the next sign-in.</p>
-                @else
-                    <p class="mb-3">Not set up yet. The next sign-in shows a QR code. Reset clears a half-finished setup.</p>
-                @endif
-                <form method="POST" action="{{ route('manager.users.reset-authenticator', $user->id) }}"
-                      onsubmit="return confirm('Reset Google Authenticator for this user? They must set it up again at the next sign-in.');">
-                    @csrf
-                    <button type="submit" class="btn btn-outline-danger">Reset Google Authenticator</button>
-                </form>
-            </div>
-        </div>
-    @endif
 </div>
 @endsection

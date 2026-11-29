@@ -809,7 +809,6 @@ Route::prefix('manager')->group(function () {
                 Route::post('/store', [UserController::class, 'store'])->name('manager.users.store');
                 Route::delete('/delete/{id}', [UserController::class, 'destroy'])->name('users.delete');
                 Route::post('/toggle-status/{id}', [UserController::class, 'toggleStatus'])->name('users.toggleStatus');
-                Route::post('/{id}/reset-authenticator', [UserController::class, 'resetAuthenticator'])->name('manager.users.reset-authenticator');
             });
         });
 
