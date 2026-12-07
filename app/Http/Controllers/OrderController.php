@@ -521,8 +521,8 @@ class OrderController extends Controller
         $response = DB::transaction(function () use ($data, $max) {
             $order = Order::lockForUpdate()->find($data['order_id']);
 
-            if (! $order || ! $order->account_id || ! AccountLoginCodeService::deliversCodeForSoldItem($order->sold_item)) {
-                return response()->json(['message' => 'This order does not deliver a login code.'], 422);
+            if (! $order || ! $order->account_id || ! AccountLoginCodeService::canRefetchForSoldItem($order->sold_item)) {
+                return response()->json(['message' => 'New login codes are only available for primary and secondary orders.'], 422);
             }
 
             $fetches = (int) $order->login_code_fetches;

@@ -96,11 +96,20 @@ class OrderLoginCodeRefetchTest extends TestCase
         $this->assertSame('C1 C2', $order->account->fresh()->login_code);
     }
 
-    public function test_full_orders_are_allowed(): void
+    public function test_primary_orders_are_allowed(): void
+    {
+        $order = $this->orderWithAccount('C1 C2', 'ps4_primary_stock');
+
+        $this->fetch($this->userWithRole('admin'), $order, 0)->assertOk();
+    }
+
+    public function test_full_orders_are_refused(): void
     {
         $order = $this->orderWithAccount('C1 C2', 'ps4_full');
 
-        $this->fetch($this->userWithRole('admin'), $order, 0)->assertOk();
+        $this->fetch($this->userWithRole('admin'), $order, 0)->assertStatus(422);
+
+        $this->assertSame('C1 C2', $order->account->fresh()->login_code);
     }
 
     public function test_orders_without_an_account_are_refused(): void
