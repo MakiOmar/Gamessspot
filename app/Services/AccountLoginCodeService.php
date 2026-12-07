@@ -12,9 +12,20 @@ class AccountLoginCodeService
     /** Order types that deliver a login code to the buyer. */
     public const CODE_TYPES = array('primary', 'secondary', 'full');
 
+    /** Replacement codes an employee may fetch per order. */
+    public const MAX_REFETCHES = 3;
+
     public static function deliversCode(string $type): bool
     {
         return in_array($type, self::CODE_TYPES, true);
+    }
+
+    /**
+     * Same rule as {@see deliversCode()}, for an order's sold_item (e.g. ps5_primary_stock, ps4_full).
+     */
+    public static function deliversCodeForSoldItem(?string $soldItem): bool
+    {
+        return (bool) preg_match('/^ps\d+_(?:primary_stock|secondary_stock|full)$/', (string) $soldItem);
     }
 
     /**

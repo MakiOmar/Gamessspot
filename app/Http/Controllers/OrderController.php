@@ -500,6 +500,78 @@ class OrderController extends Controller
     }
 
     /**
+     * Hand the employee a replacement login code for an order, taken from its account.
+     * Capped at AccountLoginCodeService::MAX_REFETCHES per order; expected_fetches makes a
+     * double submit fail instead of consuming a second code.
+     */
+    public function refetchLoginCode(Request $request)
+    {
+        $data = $request->validate([
+            'order_id'         => 'required|integer',
+            'expected_fetches' => 'required|integer|min:0|max:' . AccountLoginCodeService::MAX_REFETCHES,
+        ]);
+
+        // Accountants cannot see account credentials, so they cannot pull codes either.
+        if (Auth::user()->roles->contains('name', 'accountant')) {
+            abort(403);
+        }
+
+        $max = AccountLoginCodeService::MAX_REFETCHES;
+
+        $response = DB::transaction(function () use ($data, $max) {
+            $order = Order::lockForUpdate()->find($data['order_id']);
+
+            if (! $order || ! $order->account_id || ! AccountLoginCodeService::deliversCodeForSoldItem($order->sold_item)) {
+                return response()->json(['message' => 'This order does not deliver a login code.'], 422);
+            }
+
+            $fetches = (int) $order->login_code_fetches;
+
+            if ($fetches >= $max) {
+                return response()->json([
+                    'message'       => 'The maximum of ' . $max . ' new login codes was reached for this order.',
+                    'limit_reached' => true,
+                    'fetches'       => $fetches,
+                ], 422);
+            }
+
+            if ($fetches !== (int) $data['expected_fetches']) {
+                return response()->json([
+                    'message' => 'A new code was just fetched for this order. Check the order again before fetching another.',
+                    'fetches' => $fetches,
+                ], 409);
+            }
+
+            $account = Account::lockForUpdate()->find($order->account_id);
+            $code    = $account ? $this->loginCodes->take($account) : null;
+
+            if ($code === null) {
+                return response()->json([
+                    'message' => 'No login codes left for this account.',
+                    'fetches' => $fetches,
+                ], 422);
+            }
+
+            $order->login_code         = $code;
+            $order->login_code_fetches = $fetches + 1;
+            $order->save();
+
+            return response()->json([
+                'login_code' => $code,
+                'fetches'    => $fetches + 1,
+                'remaining'  => $max - ($fetches + 1),
+            ]);
+        });
+
+        if ($response->getStatusCode() === 200) {
+            CacheManager::invalidateAccounts();
+            CacheManager::invalidateOrders();
+        }
+
+        return $response;
+    }
+
+    /**
      * Undo an order by deleting it and updating the corresponding stock.
      */
     public function undo(Request $request)

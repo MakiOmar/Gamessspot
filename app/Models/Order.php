@@ -35,6 +35,7 @@ class Order extends Model
         'storefront_order_id',
         'storefront_line_key',
         'login_code',
+        'login_code_fetches',
         'stock_snapshot',
     );
 

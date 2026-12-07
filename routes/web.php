@@ -737,6 +737,9 @@ Route::prefix('manager')->group(function () {
                     Route::post('/store', [OrderController::class, 'store'])
                         ->middleware('throttle:5,1')
                         ->name('orders.store');
+                    Route::post('/login-code', [OrderController::class, 'refetchLoginCode'])
+                        ->middleware('throttle:10,1')
+                        ->name('manager.orders.login-code.refetch');
                     Route::post('/sell-card', [OrderController::class, 'sellCard'])
                         ->middleware(['can:manage-gift-cards', 'throttle:sell-card'])
                         ->name('manager.orders.sell.card');

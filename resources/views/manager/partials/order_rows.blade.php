@@ -126,6 +126,7 @@
                     Undo
                 </button>
                 @endcan
+                @include('manager.partials.order_login_code_button')
                 @can('create-order-reports')
                 <button class="btn btn-warning btn-sm report-order" data-order-id="{{ $order->id }}" data-toggle="modal" data-target="#reportOrderModal">
                     Actions

@@ -665,6 +665,7 @@
 @endpush
 
 @push('js')
+    @include('manager.partials.order_login_code_js')
     <script>
         jQuery(document).ready(
             function($) {
