@@ -74,7 +74,15 @@ class CardController extends Controller
      */
     public function edit(Card $card)
     {
-        return;
+        $card->makeVisible(['code', 'cost']);
+
+        return response()->json([
+            'id' => $card->id,
+            'code' => $card->code,
+            'cost' => $card->cost,
+            'card_category_id' => $card->card_category_id,
+            'status' => $card->status,
+        ]);
     }
 
 

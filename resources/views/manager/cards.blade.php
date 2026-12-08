@@ -12,7 +12,7 @@
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1>Cards List</h1>
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCardModal">
+        <button type="button" class="btn btn-primary" onclick="openCreateCardModal()">
             Add New Card
         </button>
     </div>
@@ -25,6 +25,7 @@
                 <th>Card Code</th>
                 <th>Card Cost</th>
                 <th>Status</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -40,6 +41,9 @@
                             <span class="badge bg-secondary">Sold</span>
                         @endif
                     </td>
+                    <td>
+                        <button type="button" class="btn btn-warning btn-sm" onclick="openEditCardModal({{ $card->id }})">Edit</button>
+                    </td>
                 </tr>
             @empty
                 <tr>
@@ -50,17 +54,18 @@
     </table>
 </div>
 
-<!-- Add Card Modal -->
-<div class="modal fade" id="addCardModal" tabindex="-1" aria-labelledby="addCardModalLabel" aria-hidden="true">
+<!-- Add / Edit Card Modal -->
+<div class="modal fade" id="cardModal" tabindex="-1" aria-labelledby="cardModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="addCardModalLabel">Add New Card</h5>
+                <h5 class="modal-title" id="cardModalLabel">Add New Card</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <form id="addCardForm">
+                <form id="cardForm">
                     @csrf
+                    <input type="hidden" id="cardId" name="card_id" value="">
                     <div class="mb-3">
                         <label for="code" class="form-label">Card Code</label>
                         <input type="text" class="form-control" id="code" name="code" required>
@@ -126,16 +131,60 @@
 
 @push('js')
 <script>
+    function openCreateCardModal() {
+        document.getElementById('cardForm').reset();
+        document.getElementById('cardId').value = '';
+        document.getElementById('cardModalLabel').innerText = 'Add New Card';
+        new bootstrap.Modal(document.getElementById('cardModal')).show();
+    }
+
+    function openEditCardModal(id) {
+        fetch(`/manager/cards/${id}/edit`, {
+            headers: { 'Accept': 'application/json' }
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Failed to load card');
+                }
+                return response.json();
+            })
+            .then(data => {
+                document.getElementById('cardId').value = data.id;
+                document.getElementById('code').value = data.code;
+                document.getElementById('cost').value = data.cost;
+                document.getElementById('card_category_id').value = data.card_category_id;
+                document.getElementById('cardModalLabel').innerText = 'Edit Card';
+                new bootstrap.Modal(document.getElementById('cardModal')).show();
+            })
+            .catch(error => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error!',
+                    text: 'Failed to load card details. Please try again later.'
+                });
+                console.error('Error:', error);
+            });
+    }
+
     function submitCardForm() {
-        let formData = new FormData(document.getElementById('addCardForm'));
+        let formData = new FormData(document.getElementById('cardForm'));
+        let cardId = document.getElementById('cardId').value;
+        let url = cardId ? `/manager/cards/${cardId}` : "{{ route('cards.store') }}";
+        let method = cardId ? 'PUT' : 'POST';
+
+        if (cardId) {
+            formData.append('_method', method);
+        }
+
         jQuery.ajax({
-            url: "{{ route('cards.store') }}", // Adjust route as needed
+            url: url,
             type: 'POST',
             data: formData,
-            processData: false, // Required for FormData
-            contentType: false, // Required for FormData
+            processData: false,
+            contentType: false,
             headers: {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                'Accept': 'application/json',
             },
             success: function(data) {
                 if (data.success) {
@@ -146,21 +195,29 @@
                         showConfirmButton: false,
                         timer: 1500
                     });
-                    jQuery('#addCardModal').modal('hide'); // Close the modal
-                    location.reload(); // Refresh the page to update the table (you could also update the DOM without a reload)
+                    jQuery('#cardModal').modal('hide');
+                    location.reload();
                 } else {
                     Swal.fire({
                         icon: 'error',
                         title: 'Error!',
-                        text: 'Failed to save card. Please try again.'
+                        text: data.message || 'Failed to save card. Please try again.'
                     });
                 }
             },
             error: function(xhr, status, error) {
+                let message = 'An unexpected error occurred. Please try again later.';
+                if (xhr.responseJSON) {
+                    if (xhr.responseJSON.message) {
+                        message = xhr.responseJSON.message;
+                    } else if (xhr.responseJSON.errors) {
+                        message = Object.values(xhr.responseJSON.errors).flat()[0] || message;
+                    }
+                }
                 Swal.fire({
                     icon: 'error',
                     title: 'Error!',
-                    text: 'An unexpected error occurred. Please try again later.'
+                    text: message
                 });
                 console.error('Error:', error);
             }
