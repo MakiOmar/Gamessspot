@@ -120,6 +120,15 @@ class OrderLoginCodeRefetchTest extends TestCase
         $this->fetch($this->userWithRole('admin'), $order, 0)->assertStatus(422);
     }
 
+    public function test_account_manager_can_fetch_a_code(): void
+    {
+        $order = $this->orderWithAccount('C1 C2');
+
+        $this->fetch($this->userWithRole('account manager'), $order, 0)
+            ->assertOk()
+            ->assertJsonPath('login_code', 'C1');
+    }
+
     public function test_call_center_and_accountant_are_forbidden(): void
     {
         $order = $this->orderWithAccount('C1 C2');
@@ -128,6 +137,22 @@ class OrderLoginCodeRefetchTest extends TestCase
         $this->fetch($this->userWithRole('accountant'), $order, 0)->assertForbidden();
 
         $this->assertSame('C1 C2', $order->account->fresh()->login_code);
+    }
+
+    public function test_sell_log_shows_the_button_for_account_managers(): void
+    {
+        // Account managers only see their own sales (no search-customer-orders).
+        $manager = $this->userWithRole('account manager');
+        $this->orderWithAccount('C1', 'ps5_secondary_stock', 'Manager Buyer ' . $this->tag)
+            ->forceFill(array('seller_id' => $manager->id))
+            ->save();
+
+        $rows = $this->actingAs($manager, 'admin')
+            ->getJson(route('manager.orders.search', array('search' => 'Manager Buyer ' . $this->tag)))
+            ->assertOk()
+            ->json('rows');
+
+        $this->assertStringContainsString('fetch-login-code', $rows);
     }
 
     public function test_sell_log_button_shows_the_count_and_is_disabled_at_the_limit(): void

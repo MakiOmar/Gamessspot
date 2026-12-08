@@ -511,11 +511,6 @@ class OrderController extends Controller
             'expected_fetches' => 'required|integer|min:0|max:' . AccountLoginCodeService::MAX_REFETCHES,
         ]);
 
-        // Accountants cannot see account credentials, so they cannot pull codes either.
-        if (Auth::user()->roles->contains('name', 'accountant')) {
-            abort(403);
-        }
-
         $max = AccountLoginCodeService::MAX_REFETCHES;
 
         $response = DB::transaction(function () use ($data, $max) {

@@ -1,8 +1,7 @@
 {{-- Fetches a replacement login code for an order; disabled once the per-order cap is used up. --}}
-@can('manage-sell-log')
+@can('refetch-login-codes')
     @if ($order->account_id
-        && \App\Services\AccountLoginCodeService::canRefetchForSoldItem($order->sold_item)
-        && ! Auth::user()->roles->contains('name', 'accountant'))
+        && \App\Services\AccountLoginCodeService::canRefetchForSoldItem($order->sold_item))
         @php
             $loginCodeFetches = (int) $order->login_code_fetches;
             $loginCodeMax     = \App\Services\AccountLoginCodeService::MAX_REFETCHES;

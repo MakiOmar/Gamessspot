@@ -46,6 +46,10 @@ return array(
             'label' => 'Undo Orders',
             'group' => 'Orders / Sell Log',
         ),
+        'refetch-login-codes' => array(
+            'label' => 'Fetch Replacement Login Codes',
+            'group' => 'Orders / Sell Log',
+        ),
         'create-order-reports' => array(
             'label' => 'Create Order Reports',
             'group' => 'Orders / Sell Log',
