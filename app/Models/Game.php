@@ -93,6 +93,7 @@ class Game extends Model
         'ps5_secondary_price',
         'ps5_secondary_status',
         'description',
+        'excerpt',
     );
 
     protected $casts = [

@@ -93,6 +93,11 @@
                         <input type="number" id="displayOrder" name="display_order" class="form-control" style="border-radius: 10px;" min="0" max="1000000" step="1" placeholder="Leave empty for default (newest first)">
                         <small class="form-text text-muted">Lower numbers show first on the shop. Games without a number come after, newest first.</small>
 
+                        <!-- Short excerpt shown on storefront game cards -->
+                        <label for="excerpt" class="mt-3">Excerpt</label>
+                        <textarea id="excerpt" name="excerpt" class="form-control" style="border-radius: 10px;" rows="3" maxlength="500" placeholder="Short text shown on shop game cards..."></textarea>
+                        <small class="form-text text-muted">Plain text for the storefront card (max 500 characters). Full details go in Description below.</small>
+
                         <!-- Game Description (WYSIWYG) -->
                         <label for="description" class="mt-3">Description</label>
                         <textarea id="description" name="description" class="form-control" rows="8" placeholder="Write the game description..."></textarea>
@@ -341,6 +346,7 @@
 
             // Remove any game ID for the new game
             $('#gameId').val('');
+            $('#excerpt').val('');
             setGameDescription('');
             renderExistingGallery([]);
             $('#galleryImages').val('');
@@ -356,6 +362,7 @@
             $('#editGameForm').find('.is-invalid').removeClass('is-invalid'); // Remove previous validation errors
             $('#editGameForm').find('.invalid-feedback').remove(); // Remove previous error messages
             $('#editGameModalLabel').text(@json($isSubscriptionCatalog ? 'Edit Subscription' : 'Edit Game'));
+            $('#excerpt').val('');
             setGameDescription('');
             renderExistingGallery([]);
             $('#galleryImages').val('');
@@ -372,6 +379,7 @@
                     $('#productType').val(response.product_type || 'game');
                     $('#isFeatured').prop('checked', !!response.is_featured);
                     $('#displayOrder').val(response.display_order ?? '');
+                    $('#excerpt').val(response.excerpt || '');
                     $('#fullPrice').val(response.full_price);
                     $('#ps4PrimaryPrice').val(response.ps4_primary_price);
                     setStatusSelect('#ps4PrimaryStatus', response.ps4_primary_status);

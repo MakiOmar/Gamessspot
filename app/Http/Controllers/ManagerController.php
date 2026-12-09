@@ -113,6 +113,7 @@ class ManagerController extends Controller
                 'games.title',
                 'games.code',
                 'games.description',
+                'games.excerpt',
                 'games.product_type',
                 'games.full_price',
                 'games.ps4_image_url',
@@ -143,6 +144,7 @@ class ManagerController extends Controller
                 'games.title',
                 'games.code',
                 'games.description',
+                'games.excerpt',
                 'games.product_type',
                 'games.full_price',
                 'games.ps4_image_url',
@@ -229,6 +231,7 @@ class ManagerController extends Controller
         'ps5_secondary_status' => 'required|boolean',
         'ps5_offline_status'   => 'required|boolean',
         'description'          => 'nullable|string',
+        'excerpt'              => 'nullable|string|max:500',
         'is_featured'          => 'nullable|boolean',
         'display_order'        => 'nullable|integer|min:0|max:1000000',
         'gallery_images'       => 'nullable|array|max:' . GalleryImage::MAX_PER_PRODUCT,
@@ -239,6 +242,8 @@ class ManagerController extends Controller
 
         $data = $request->except('_token', 'ps4_image', 'ps5_image', 'gallery_images', 'delete_gallery_ids'); // Exclude image files from mass assignment
         $data['description'] = Game::sanitizeDescription($request->input('description'));
+        $excerpt = trim((string) $request->input('excerpt', ''));
+        $data['excerpt'] = $excerpt !== '' ? $excerpt : null;
         $data['is_featured'] = $request->boolean('is_featured');
         $data['display_order'] = $request->filled('display_order') ? (int) $request->input('display_order') : null;
 
@@ -365,12 +370,15 @@ class ManagerController extends Controller
         'ps5_secondary_status' => 'required|boolean',
         'ps5_offline_status'   => 'required|boolean',
         'description'          => 'nullable|string',
+        'excerpt'              => 'nullable|string|max:500',
         'is_featured'          => 'nullable|boolean',
         'display_order'        => 'nullable|integer|min:0|max:1000000',
         'gallery_images'       => 'nullable|array|max:' . GalleryImage::MAX_PER_PRODUCT,
         'gallery_images.*'     => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
         ]);
         $validatedData['description'] = Game::sanitizeDescription($request->input('description'));
+        $excerpt = trim((string) $request->input('excerpt', ''));
+        $validatedData['excerpt'] = $excerpt !== '' ? $excerpt : null;
         $validatedData['is_featured'] = $request->boolean('is_featured');
         $validatedData['display_order'] = $request->filled('display_order') ? (int) $request->input('display_order') : null;
         unset($validatedData['gallery_images']);
@@ -751,6 +759,7 @@ class ManagerController extends Controller
                 'games.title',
                 'games.code',
                 'games.product_type',
+                'games.excerpt',
                 "games.{$image_url} as image_url",
                 // Use special prices if available, fallback to games table prices
                 DB::raw( "COALESCE(special_prices.{$offline_price}, games.{$offline_price}) as offline_price" ),
@@ -792,6 +801,7 @@ class ManagerController extends Controller
                 'games.title',
                 'games.code',
                 'games.product_type',
+                'games.excerpt',
                 'games.full_price',
                 "games.{$image_url}",
                 "special_prices.{$offline_price}",
@@ -863,11 +873,14 @@ class ManagerController extends Controller
 
             $rating = $ratingByGameId[$game->id] ?? null;
 
+            $excerpt = trim( (string) ( $game->excerpt ?? '' ) );
+
             return array(
                 'id'              => $game->id,
                 'title'           => $game->title,
                 'code'            => $game->code,
                 'product_type'    => $game->product_type,
+                'excerpt'         => $excerpt !== '' ? $excerpt : null,
                 'image_url'       => $game->image_url,
                 'types'           => $types,
                 'pos_offers'      => (object) array_intersect_key(
