@@ -28,6 +28,7 @@
         </div>
     </div>
 
+    @if (config('services.xbox.enabled'))
     <!-- Card for Xbox Games -->
     <div class="col-md-4">
         <div class="card">
@@ -43,6 +44,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     <!-- Card for Selling Gift Cards -->
     <div class="col-md-4">

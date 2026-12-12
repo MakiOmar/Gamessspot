@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'manager.staff' => \App\Http\Middleware\EnsureManagerStaff::class,
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,
             'system.ops' => \App\Http\Middleware\EnsureSystemOpsUnlocked::class,
+            'xbox.enabled' => \App\Http\Middleware\EnsureXboxEnabled::class,
             'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
             'ability' => \Laravel\Sanctum\Http\Middleware\CheckForAnyAbility::class,
         ]);

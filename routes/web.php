@@ -623,10 +623,10 @@ Route::prefix('manager')->group(function () {
                 Route::get('/ps4', [ManagerController::class, 'showPS4Games'])->name('manager.games.ps4');
                 Route::get('/ps4/woocommerce', [ManagerController::class, 'showWooCommerceEligiblePS4Games'])->name('manager.games.ps4.woocommerce');
                 Route::get('/ps5', [ManagerController::class, 'showPS5Games'])->name('manager.games.ps5');
-                Route::get('/xbox', [ManagerController::class, 'showXboxGames'])->name('manager.games.xbox');
+                Route::get('/xbox', [ManagerController::class, 'showXboxGames'])->middleware('xbox.enabled')->name('manager.games.xbox');
                 Route::get('/search/ps4', [ManagerController::class, 'searchPS4Games'])->name('manager.games.search.ps4');
                 Route::get('/search/ps5', [ManagerController::class, 'searchPS5Games'])->name('manager.games.search.ps5');
-                Route::get('/search/xbox', [ManagerController::class, 'searchXboxGames'])->name('manager.games.search.xbox');
+                Route::get('/search/xbox', [ManagerController::class, 'searchXboxGames'])->middleware('xbox.enabled')->name('manager.games.search.xbox');
                 Route::get('/search', [ManagerController::class, 'searchGamesByTitle'])->name('manager.games.search');
             });
 
@@ -634,10 +634,10 @@ Route::prefix('manager')->group(function () {
                 Route::get('/', [ManagerController::class, 'showSubscriptions'])->name('manager.subscriptions');
                 Route::get('/ps4', [ManagerController::class, 'showPS4Subscriptions'])->name('manager.subscriptions.ps4');
                 Route::get('/ps5', [ManagerController::class, 'showPS5Subscriptions'])->name('manager.subscriptions.ps5');
-                Route::get('/xbox', [ManagerController::class, 'showXboxSubscriptions'])->name('manager.subscriptions.xbox');
+                Route::get('/xbox', [ManagerController::class, 'showXboxSubscriptions'])->middleware('xbox.enabled')->name('manager.subscriptions.xbox');
                 Route::get('/search/ps4', [ManagerController::class, 'searchPS4Subscriptions'])->name('manager.subscriptions.search.ps4');
                 Route::get('/search/ps5', [ManagerController::class, 'searchPS5Subscriptions'])->name('manager.subscriptions.search.ps5');
-                Route::get('/search/xbox', [ManagerController::class, 'searchXboxSubscriptions'])->name('manager.subscriptions.search.xbox');
+                Route::get('/search/xbox', [ManagerController::class, 'searchXboxSubscriptions'])->middleware('xbox.enabled')->name('manager.subscriptions.search.xbox');
                 Route::get('/search', [ManagerController::class, 'searchSubscriptionsByTitle'])->name('manager.subscriptions.search');
             });
         });
@@ -672,7 +672,7 @@ Route::prefix('manager')->group(function () {
             });
         });
 
-        Route::prefix('xbox-accounts')->group(function () {
+        Route::prefix('xbox-accounts')->middleware('xbox.enabled')->group(function () {
             Route::middleware('can:view-game-accounts')->group(function () {
                 Route::get('/', [XboxAccountController::class, 'index'])->name('manager.xbox-accounts');
                 Route::get('/search', [XboxAccountController::class, 'search'])->name('manager.xbox-accounts.search');
@@ -738,6 +738,7 @@ Route::prefix('manager')->group(function () {
                 ->whereNumber('id')
                 ->name('manager.accounts.remove-from-purchase-order');
             Route::post('/xbox-accounts/{id}/remove-from-purchase-order', [XboxAccountController::class, 'removeFromPurchaseOrder'])
+                ->middleware('xbox.enabled')
                 ->whereNumber('id')
                 ->name('manager.xbox-accounts.remove-from-purchase-order');
         });

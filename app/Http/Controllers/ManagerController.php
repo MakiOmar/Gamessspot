@@ -17,6 +17,7 @@ use App\Models\XboxAccount;
 use App\Models\SpecialPrice;
 use App\Models\GalleryImage;
 use App\Services\ImageUploadService;
+use App\Services\XboxOrderSaleService;
 use App\Services\CacheManager;
 
 class ManagerController extends Controller
@@ -108,6 +109,10 @@ class ManagerController extends Controller
         }
 
         if ($gameModel->isXbox()) {
+            if (! XboxOrderSaleService::enabled()) {
+                return response()->json(['error' => 'Game not found'], 404);
+            }
+
             $game = DB::table('games')
                 ->leftJoin('xbox_accounts', 'xbox_accounts.game_id', '=', 'games.id')
                 ->leftJoin('special_prices', function ($join) {
@@ -305,6 +310,9 @@ class ManagerController extends Controller
         $data['is_featured'] = $request->boolean('is_featured');
         $data['display_order'] = $request->filled('display_order') ? (int) $request->input('display_order') : null;
         $data['console_family'] = Game::normalizeConsoleFamily($data['console_family'] ?? null);
+        if ($blocked = $this->xboxFamilyChangeBlocked($game, $data['console_family'])) {
+            return $blocked;
+        }
         $data['xbox_signin_status'] = $request->boolean('xbox_signin_status');
         $data['xbox_home_status'] = $request->boolean('xbox_home_status');
         foreach (['ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status', 'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status'] as $statusField) {
@@ -402,6 +410,16 @@ class ManagerController extends Controller
         return $newPath;
     }
 
+    private function xboxFamilyChangeBlocked(?Game $existing, string $family): ?\Illuminate\Http\JsonResponse
+    {
+        $wasXbox = $existing?->isXbox() ?? false;
+        if (XboxOrderSaleService::enabled() || $wasXbox === ($family === Game::CONSOLE_XBOX)) {
+            return null;
+        }
+
+        return response()->json(['message' => 'Xbox is not available.'], 422);
+    }
+
     private function syncGameGallery(Game $game, Request $request): void
     {
         $game->syncGalleryFromRequest(
@@ -452,6 +470,9 @@ class ManagerController extends Controller
         $validatedData['is_featured'] = $request->boolean('is_featured');
         $validatedData['display_order'] = $request->filled('display_order') ? (int) $request->input('display_order') : null;
         $validatedData['console_family'] = Game::normalizeConsoleFamily($validatedData['console_family'] ?? null);
+        if ($blocked = $this->xboxFamilyChangeBlocked(null, $validatedData['console_family'])) {
+            return $blocked;
+        }
         $validatedData['xbox_signin_status'] = $request->boolean('xbox_signin_status');
         $validatedData['xbox_home_status'] = $request->boolean('xbox_home_status');
         foreach (['ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status', 'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status'] as $statusField) {
@@ -869,6 +890,10 @@ class ManagerController extends Controller
     public function getFeaturedGamesByPlatformApi($platform)
     {
         if (strtolower((string) $platform) === 'xbox') {
+            if (! XboxOrderSaleService::enabled()) {
+                return response()->json(['error' => 'Xbox is not available.'], 404);
+            }
+
             if (request()->has('count')) {
                 $count = $this->resolveFeaturedCount();
 
@@ -908,6 +933,10 @@ class ManagerController extends Controller
     public function getGamesByPlatformApi($platform)
     {
         if (strtolower((string) $platform) === 'xbox') {
+            if (! XboxOrderSaleService::enabled()) {
+                return response()->json(['error' => 'Xbox is not available.'], 404);
+            }
+
             return $this->paginateXboxGamesByPlatformApi(false);
         }
 

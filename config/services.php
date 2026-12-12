@@ -67,6 +67,11 @@ return [
         'pin_reveal_email' => env('NEXTLOAD_PIN_REVEAL_EMAIL'),
     ],
 
+    // Xbox catalog, sales, and manager screens. Off until XBOX_ENABLED=true.
+    'xbox' => [
+        'enabled' => filter_var(env('XBOX_ENABLED', false), FILTER_VALIDATE_BOOL),
+    ],
+
     // WooCommerce inventory webhook (App\Services\WebhookService).
     'wordpress_webhook' => [
         'url' => env('WORDPRESS_WEBHOOK_URL'),

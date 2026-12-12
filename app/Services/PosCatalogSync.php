@@ -74,13 +74,14 @@ class PosCatalogSync
         $items = [];
 
         if ($game->isXbox()) {
+            $xboxOn = XboxOrderSaleService::enabled();
             foreach (self::XBOX_OFFERS as $offer) {
                 $price = $offer === 'full'
                     ? (float) ($game->full_price ?? 0)
                     : (float) ($game->{'xbox_'.$offer.'_price'} ?? 0);
-                $active = $offer === 'full'
+                $active = $xboxOn && ($offer === 'full'
                     ? $price > 0
-                    : (bool) $game->{'xbox_'.$offer.'_status'};
+                    : (bool) $game->{'xbox_'.$offer.'_status'});
 
                 if (! $active && ! $linked->has(self::XBOX_PLATFORM.'|'.$offer)) {
                     continue;

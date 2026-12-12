@@ -85,7 +85,7 @@
                         <label for="consoleFamily" class="mt-3">Console Family</label>
                         <select id="consoleFamily" name="console_family" class="form-control" style="border-radius: 10px;" required>
                             <option value="playstation" selected>PlayStation</option>
-                            <option value="xbox">Xbox</option>
+                            <option value="xbox" @unless(config('services.xbox.enabled')) hidden disabled @endunless>Xbox</option>
                         </select>
 
                         <!-- Featured for public featured catalog endpoint -->
@@ -377,6 +377,9 @@
 
             // Remove any game ID for the new game
             $('#gameId').val('');
+            lockXboxFamilyOption(false);
+            $('#consoleFamily').val('playstation');
+            toggleConsoleFamilyFields();
             $('#excerpt').val('');
             setGameDescription('');
             renderExistingGallery([]);
@@ -408,6 +411,7 @@
                     $('#gameName').val(response.title);
                     $('#gameCode').val(response.code);
                     $('#productType').val(response.product_type || 'game');
+                    lockXboxFamilyOption((response.console_family || '') === 'xbox');
                     $('#consoleFamily').val(response.console_family || 'playstation');
                     toggleConsoleFamilyFields();
                     $('#isFeatured').prop('checked', !!response.is_featured);
@@ -462,6 +466,11 @@
             });
         });
 
+        var xboxEnabled = @json((bool) config('services.xbox.enabled'));
+        function lockXboxFamilyOption(allowExisting) {
+            var show = xboxEnabled || allowExisting;
+            $('#consoleFamily option[value="xbox"]').prop('disabled', !show).prop('hidden', !show);
+        }
         function toggleConsoleFamilyFields() {
             var isXbox = $('#consoleFamily').val() === 'xbox';
             $('#xboxPriceFields').toggleClass('d-none', !isXbox);

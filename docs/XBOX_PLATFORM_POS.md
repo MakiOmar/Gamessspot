@@ -2,6 +2,8 @@
 
 Accounts (`gamessspot`) now sells **Xbox** game accounts alongside PlayStation. This document is the contract POS should use to build Xbox support. PlayStation paths are unchanged.
 
+The system is off unless `XBOX_ENABLED=true` (`config('services.xbox.enabled')`). While it is false, Xbox manager screens, catalog APIs, stock checks, and new sales return 404, and catalog sync marks any already-linked Xbox offers inactive. Existing sell-log rows and undo stay available.
+
 ## Vocabulary
 
 | | PlayStation | Xbox |

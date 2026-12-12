@@ -34,6 +34,7 @@ class XboxPlatformTest extends TestCase
         $this->store = StoresProfile::factory()->create();
         $this->seller = User::factory()->create(['is_active' => true]);
         $this->seller->roles()->attach(Role::firstOrCreate(['name' => 'admin'])->id);
+        config(['services.xbox.enabled' => true]);
     }
 
     private function makeXboxGame(array $overrides = []): Game
@@ -176,5 +177,32 @@ class XboxPlatformTest extends TestCase
         $this->assertArrayHasKey('signin', $first['types']);
         $this->assertArrayHasKey('home', $first['types']);
         $this->assertArrayHasKey('full', $first['types']);
+    }
+
+    public function test_xbox_is_hidden_when_disabled(): void
+    {
+        config(['services.xbox.enabled' => false]);
+
+        $game = $this->makeXboxGame();
+        $this->makeXboxAccount($game);
+
+        $this->getJson('/api/games/platform/xbox')->assertNotFound();
+        $this->getJson('/api/games/featured/xbox')->assertNotFound();
+        $this->getJson('/api/games/'.$game->id)->assertNotFound();
+
+        Sanctum::actingAs(
+            User::factory()->create(['is_active' => true]),
+            ['orders:check-stock', 'orders:receive']
+        );
+
+        $this->postJson('/api/orders/check_stock', [
+            'game_id' => $game->id,
+            'platform' => 'xbox',
+            'type' => 'signin',
+        ])->assertNotFound()->assertJson(['is_available' => false]);
+
+        $this->actingAs($this->seller, 'admin')
+            ->get(route('manager.games.xbox'))
+            ->assertNotFound();
     }
 }

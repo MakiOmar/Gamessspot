@@ -901,6 +901,10 @@ class OrderController extends Controller
         $validatedData = $request->validate($rules);
 
         if (XboxOrderSaleService::isXboxPlatform((string) $validatedData['platform'])) {
+            if (! XboxOrderSaleService::enabled()) {
+                return response()->json(['message' => 'Xbox is not available.'], 404);
+            }
+
             $user = $this->resolveOrCreateApiCustomer(
                 $validatedData['buyer_phone'],
                 $validatedData['buyer_email'],
@@ -1101,6 +1105,10 @@ class OrderController extends Controller
         $validatedData['buyer_name'] = $user->name;
 
         if (XboxOrderSaleService::isXboxPlatform((string) $validatedData['platform'])) {
+            if (! XboxOrderSaleService::enabled()) {
+                return response()->json(['message' => 'Xbox is not available.'], 404);
+            }
+
             $result = app(XboxOrderSaleService::class)->storeManager($validatedData, (int) Auth::id());
 
             return response()->json($result['body'], $result['status']);
@@ -1293,6 +1301,14 @@ class OrderController extends Controller
         $platform = $validatedData['platform'];
 
         if (XboxOrderSaleService::isXboxPlatform((string) $platform)) {
+            if (! XboxOrderSaleService::enabled()) {
+                return response()->json([
+                    'message' => 'Xbox is not available.',
+                    'stock' => 0,
+                    'is_available' => false,
+                ], 404);
+            }
+
             return response()->json(
                 app(XboxOrderSaleService::class)->checkStock((int) $validatedData['game_id'], $validatedData['type'])
             );

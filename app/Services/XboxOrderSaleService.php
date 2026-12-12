@@ -20,6 +20,11 @@ class XboxOrderSaleService
     ) {
     }
 
+    public static function enabled(): bool
+    {
+        return (bool) config('services.xbox.enabled', false);
+    }
+
     public static function isXboxPlatform(string $platform): bool
     {
         return strtolower($platform) === 'xbox';
@@ -36,6 +41,10 @@ class XboxOrderSaleService
      */
     public function storeApi(array $validated, bool $isStorefront, ?int $sellerId): array
     {
+        if (! self::enabled()) {
+            return $this->disabledResult();
+        }
+
         $game = Game::query()->findOrFail($validated['game_id']);
         if (! $game->isXbox()) {
             return [
@@ -179,6 +188,10 @@ class XboxOrderSaleService
      */
     public function storeManager(array $validated, int $sellerId): array
     {
+        if (! self::enabled()) {
+            return $this->disabledResult();
+        }
+
         $game = Game::query()->findOrFail($validated['game_id']);
         if (! $game->isXbox()) {
             return [
@@ -296,6 +309,10 @@ class XboxOrderSaleService
      */
     public function checkStock(int $gameId, string $type): array
     {
+        if (! self::enabled()) {
+            return ['stock' => 0, 'is_available' => false];
+        }
+
         $game = Game::query()->findOrFail($gameId);
         if (! $game->isXbox()) {
             return ['stock' => 0, 'is_available' => false];
@@ -349,6 +366,17 @@ class XboxOrderSaleService
         }
 
         return null;
+    }
+
+    /**
+     * @return array{body:array<string,mixed>,status:int}
+     */
+    private function disabledResult(): array
+    {
+        return [
+            'body' => ['message' => 'Xbox is not available.'],
+            'status' => 404,
+        ];
     }
 
     private function lockEligibleAccount(int $gameId, string $type, string $soldItem, bool $isFull): ?XboxAccount

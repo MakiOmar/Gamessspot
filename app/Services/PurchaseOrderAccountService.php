@@ -101,6 +101,12 @@ class PurchaseOrderAccountService
 
             $item->loadMissing('game');
             if ($item->game && $item->game->isXbox()) {
+                if (! XboxOrderSaleService::enabled()) {
+                    throw ValidationException::withMessages([
+                        'purchase_order_item_id' => 'Xbox is not available.',
+                    ]);
+                }
+
                 $safe = array_diff_key($attributes, array_flip(array_merge(XboxAccount::SOURCE_FIELDS, array('game_id', 'cost'))));
 
                 return XboxAccount::create(array_merge($safe, XboxAccount::sourceAttributesFromItem($item)));
