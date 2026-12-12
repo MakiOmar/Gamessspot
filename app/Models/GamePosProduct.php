@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
  * Link from one sellable game offer (platform + offer) to its POS product.
  *
  * @property int $game_id
- * @property string $platform ps4|ps5 (later pc|xbox)
- * @property string $offer primary|secondary|offline|full
+ * @property string $platform ps4|ps5|xbox
+ * @property string $offer primary|secondary|offline|full|signin|home
  * @property int $pos_product_id
  * @property int $pos_variation_id
  * @property bool $pos_active

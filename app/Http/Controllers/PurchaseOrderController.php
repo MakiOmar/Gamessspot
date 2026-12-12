@@ -46,7 +46,7 @@ class PurchaseOrderController extends Controller
             'creator:id,name',
             'updater:id,name',
             'canceller:id,name',
-            'items' => fn ($q) => $q->withCount('accounts')->with('game:id,title'),
+            'items' => fn ($q) => $q->withCount(['accounts', 'xboxAccounts'])->with('game:id,title,console_family'),
         ));
 
         $accounts = $purchaseOrder->accounts()
@@ -71,7 +71,7 @@ class PurchaseOrderController extends Controller
             return redirect()->route('manager.purchase-orders.show', $purchaseOrder);
         }
 
-        $purchaseOrder->load(array('items' => fn ($q) => $q->withCount('accounts')));
+        $purchaseOrder->load(array('items' => fn ($q) => $q->withCount(['accounts', 'xboxAccounts'])));
 
         return view('manager.purchase_orders.form', array(
             'order' => $purchaseOrder,

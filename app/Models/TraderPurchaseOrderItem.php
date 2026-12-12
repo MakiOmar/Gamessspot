@@ -35,16 +35,24 @@ class TraderPurchaseOrderItem extends Model
         return $this->hasMany(Account::class, 'purchase_order_item_id');
     }
 
+    public function xboxAccounts()
+    {
+        return $this->hasMany(XboxAccount::class, 'purchase_order_item_id');
+    }
+
     /**
-     * Imported count — uses withCount('accounts') value when eager loaded.
+     * Imported count — uses withCount values when eager loaded.
      */
     public function importedCount(): int
     {
-        if (array_key_exists('accounts_count', $this->attributes)) {
-            return (int) $this->attributes['accounts_count'];
-        }
+        $ps = array_key_exists('accounts_count', $this->attributes)
+            ? (int) $this->attributes['accounts_count']
+            : $this->accounts()->count();
+        $xbox = array_key_exists('xbox_accounts_count', $this->attributes)
+            ? (int) $this->attributes['xbox_accounts_count']
+            : $this->xboxAccounts()->count();
 
-        return $this->accounts()->count();
+        return $ps + $xbox;
     }
 
     public function remaining(): int

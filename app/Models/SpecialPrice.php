@@ -19,6 +19,8 @@ class SpecialPrice extends Model
         'ps5_primary_price',
         'ps5_secondary_price',
         'ps5_offline_price',
+        'xbox_signin_price',
+        'xbox_home_price',
         'is_available',
     ];
 

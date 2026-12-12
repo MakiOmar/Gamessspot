@@ -38,8 +38,13 @@ class GameFactory extends Factory
             'title' => $this->faker->randomElement($games),
             'code' => strtoupper($this->faker->unique()->bothify('GAME-#####')),
             'product_type' => Game::TYPE_GAME,
+            'console_family' => Game::CONSOLE_PLAYSTATION,
             'is_featured' => false,
             'full_price' => $this->faker->randomFloat(2, 30, 100),
+            'xbox_signin_price' => 0,
+            'xbox_signin_status' => false,
+            'xbox_home_price' => 0,
+            'xbox_home_status' => false,
             'ps4_primary_price' => $this->faker->randomFloat(2, 20, 80),
             'ps4_primary_status' => true,
             'ps4_secondary_price' => $this->faker->randomFloat(2, 10, 50),
@@ -69,6 +74,26 @@ class GameFactory extends Factory
         return $this->state(fn () => [
             'product_type' => Game::TYPE_SUBSCRIPTION,
             'title' => 'PlayStation Plus ' . $this->faker->randomElement(['Essential', 'Extra', 'Premium']),
+        ]);
+    }
+
+    public function xbox(): static
+    {
+        return $this->state(fn () => [
+            'console_family' => Game::CONSOLE_XBOX,
+            'title' => 'Xbox ' . $this->faker->randomElement(['Forza', 'Halo', 'Gears']),
+            'ps4_primary_status' => false,
+            'ps4_secondary_status' => false,
+            'ps4_offline_status' => false,
+            'ps5_primary_status' => false,
+            'ps5_secondary_status' => false,
+            'ps5_offline_status' => false,
+            'xbox_signin_status' => true,
+            'xbox_signin_price' => 200,
+            'xbox_home_status' => true,
+            'xbox_home_price' => 150,
+            'full_price' => 400,
+            'xbox_image_url' => 'assets/uploads/default-game.webp',
         ]);
     }
 }

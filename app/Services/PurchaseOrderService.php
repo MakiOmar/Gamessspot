@@ -78,7 +78,7 @@ class PurchaseOrderService
                 throw ValidationException::withMessages(array('order' => 'A cancelled purchase order cannot be edited.'));
             }
 
-            $existing = $order->items()->lockForUpdate()->withCount('accounts')->get()->keyBy('id');
+            $existing = $order->items()->lockForUpdate()->withCount(['accounts', 'xboxAccounts'])->get()->keyBy('id');
             $hasImported = $existing->sum('accounts_count') > 0;
 
             $this->assertHeaderEditable($order, $data, $hasImported);
@@ -158,9 +158,7 @@ class PurchaseOrderService
 
     public function remainingForItem(TraderPurchaseOrderItem $item): int
     {
-        $imported = Account::where('purchase_order_item_id', $item->id)->count();
-
-        return max(0, (int) $item->quantity - $imported);
+        return $item->remaining();
     }
 
     /**
@@ -201,7 +199,7 @@ class PurchaseOrderService
     {
         return $trader->purchaseOrders()
             ->active()
-            ->with(array('items' => fn ($q) => $q->withCount('accounts')->with('game:id,title')))
+            ->with(array('items' => fn ($q) => $q->withCount(['accounts', 'xboxAccounts'])->with('game:id,title,console_family')))
             ->orderByDesc('purchase_date')
             ->orderByDesc('id')
             ->get()

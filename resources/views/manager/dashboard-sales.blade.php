@@ -28,6 +28,22 @@
         </div>
     </div>
 
+    <!-- Card for Xbox Games -->
+    <div class="col-md-4">
+        <div class="card">
+            <a href="{{ route('manager.games.xbox') }}">
+                <div class="card-img-top d-flex align-items-center justify-content-center bg-dark text-success" style="height:155px;font-size:3rem;">
+                    <i class="fab fa-xbox"></i>
+                </div>
+            </a>
+            <div class="card-body text-center">
+                <h5 class="card-title">Xbox Games</h5>
+                <p class="card-text">Sell Xbox sign-in, home, and full accounts.</p>
+                <a href="{{ route('manager.games.xbox') }}" class="btn btn-success">Go to Xbox Games</a>
+            </div>
+        </div>
+    </div>
+
     <!-- Card for Selling Gift Cards -->
     <div class="col-md-4">
         <div class="card">

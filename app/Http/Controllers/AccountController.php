@@ -47,7 +47,7 @@ class AccountController extends Controller
                 ->paginate(10);
         });
 
-        $games = Game::all(); // Fetch all games
+        $games = Game::playStation()->orderBy('title')->get();
         $traders = Trader::active()->orderBy('name')->get(array('id', 'name'));
 
         // Get the flag emojis from the config

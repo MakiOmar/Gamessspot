@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Game;
+use App\Models\GamePosProduct;
+use App\Models\Role;
+use App\Models\StoresProfile;
+use App\Models\User;
+use App\Models\XboxAccount;
+use App\Services\PosCatalogSync;
+use App\Services\PosSaleProductResolver;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class XboxPlatformTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private StoresProfile $store;
+
+    private User $seller;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+        Cache::put('api_token', 'test-token', 60);
+        $this->store = StoresProfile::factory()->create();
+        $this->seller = User::factory()->create(['is_active' => true]);
+        $this->seller->roles()->attach(Role::firstOrCreate(['name' => 'admin'])->id);
+    }
+
+    private function makeXboxGame(array $overrides = []): Game
+    {
+        return Game::factory()->xbox()->create($overrides);
+    }
+
+    private function makeXboxAccount(Game $game, array $overrides = []): XboxAccount
+    {
+        return XboxAccount::factory()->create(array_merge([
+            'game_id' => $game->id,
+            'is_full' => true,
+            'signin_stock' => 1,
+            'home_stock' => 1,
+        ], $overrides));
+    }
+
+    public function test_pos_catalog_pushes_only_xbox_offers_for_xbox_games(): void
+    {
+        Http::fake(function (Request $request) {
+            $items = [];
+            foreach ($request['items'] as $i => $item) {
+                $items[] = [
+                    'sku' => $item['sku'],
+                    'product_id' => 8000 + $i,
+                    'variation_id' => 9000 + $i,
+                    'active' => $item['active'],
+                ];
+            }
+
+            return Http::response(['success' => true, 'items' => $items]);
+        });
+
+        $game = $this->makeXboxGame();
+        app(PosCatalogSync::class)->pushGame($game);
+
+        Http::assertSent(function (Request $request) use ($game) {
+            $skus = array_column($request['items'], 'sku');
+
+            return $skus === [
+                "ACCOUNTS-GAME-{$game->id}-XBOX-SIGNIN",
+                "ACCOUNTS-GAME-{$game->id}-XBOX-HOME",
+                "ACCOUNTS-GAME-{$game->id}-XBOX-FULL",
+            ];
+        });
+
+        $this->assertSame(3, GamePosProduct::where('game_id', $game->id)->where('platform', 'xbox')->count());
+    }
+
+    public function test_parse_sold_item_for_xbox(): void
+    {
+        $this->assertSame(['xbox', 'signin'], PosSaleProductResolver::parseSoldItem('xbox_signin_stock'));
+        $this->assertSame(['xbox', 'home'], PosSaleProductResolver::parseSoldItem('xbox_home_stock'));
+        $this->assertSame(['xbox', 'full'], PosSaleProductResolver::parseSoldItem('xbox_full'));
+    }
+
+    public function test_check_stock_and_store_api_for_xbox_signin(): void
+    {
+        $game = $this->makeXboxGame();
+        $account = $this->makeXboxAccount($game);
+
+        Sanctum::actingAs(
+            User::factory()->create(['is_active' => true]),
+            ['orders:receive', 'orders:check-stock']
+        );
+
+        $this->postJson('/api/orders/check_stock', [
+            'game_id' => $game->id,
+            'platform' => 'xbox',
+            'type' => 'signin',
+        ])->assertOk()->assertJson(['is_available' => true]);
+
+        $this->postJson('/api/orders/receive', [
+            'store_profile_id' => $this->store->id,
+            'game_id' => $game->id,
+            'buyer_phone' => '0108'.random_int(1000000, 9999999),
+            'buyer_name' => 'Xbox Buyer',
+            'buyer_email' => 'xboxbuyer@example.com',
+            'price' => 200,
+            'type' => 'signin',
+            'platform' => 'xbox',
+            'wc_order_id' => 12345,
+        ])->assertCreated()->assertJsonPath('account_details.email', $account->mail);
+
+        $this->assertSame(0, (int) $account->fresh()->signin_stock);
+        $this->assertFalse((bool) $account->fresh()->is_full);
+        $this->assertDatabaseHas('orders', [
+            'xbox_account_id' => $account->id,
+            'sold_item' => 'xbox_signin_stock',
+        ]);
+    }
+
+    public function test_full_sale_and_undo_restore_xbox_stocks(): void
+    {
+        $game = $this->makeXboxGame();
+        $account = $this->makeXboxAccount($game);
+
+        $sale = $this->actingAs($this->seller, 'admin')->postJson(route('orders.store'), [
+            'store_profile_id' => $this->store->id,
+            'game_id' => $game->id,
+            'buyer_phone' => '0109'.random_int(1000000, 9999999),
+            'buyer_name' => 'Full Buyer',
+            'price' => 400,
+            'type' => 'full',
+            'platform' => 'xbox',
+        ]);
+
+        $sale->assertOk();
+        $orderId = $sale->json('order_id');
+        $account->refresh();
+        $this->assertSame(0, (int) $account->signin_stock);
+        $this->assertSame(0, (int) $account->home_stock);
+        $this->assertFalse((bool) $account->is_full);
+
+        $this->actingAs($this->seller, 'admin')
+            ->postJson(route('manager.orders.undo'), ['order_id' => $orderId, 'sold_item' => 'xbox_full'])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $account->refresh();
+        $this->assertSame(1, (int) $account->signin_stock);
+        $this->assertSame(1, (int) $account->home_stock);
+        $this->assertTrue((bool) $account->is_full);
+    }
+
+    public function test_platform_api_lists_xbox_games(): void
+    {
+        $xbox = $this->makeXboxGame(['title' => 'Xbox Unique Title '.uniqid()]);
+        $this->makeXboxAccount($xbox);
+
+        $response = $this->getJson('/api/games/platform/xbox');
+        $response->assertOk();
+
+        $payload = $response->json('data') ?? $response->json();
+        $titles = collect($payload)->pluck('title');
+        $this->assertTrue($titles->contains($xbox->title));
+
+        $first = collect($payload)->firstWhere('id', $xbox->id);
+        $this->assertNotNull($first);
+        $this->assertArrayHasKey('signin', $first['types']);
+        $this->assertArrayHasKey('home', $first['types']);
+        $this->assertArrayHasKey('full', $first['types']);
+    }
+}

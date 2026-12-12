@@ -28,6 +28,8 @@ class SpecialPriceController extends Controller
             'ps5_primary_price'   => 'required|numeric|min:0',
             'ps5_secondary_price' => 'required|numeric|min:0',
             'ps5_offline_price'   => 'required|numeric|min:0',
+            'xbox_signin_price'   => 'nullable|numeric|min:0',
+            'xbox_home_price'     => 'nullable|numeric|min:0',
         ]);
 
         // Create or update the special price using Eloquent
@@ -43,6 +45,8 @@ class SpecialPriceController extends Controller
                 'ps5_primary_price',
                 'ps5_secondary_price',
                 'ps5_offline_price',
+                'xbox_signin_price',
+                'xbox_home_price',
             ])
         );
 
@@ -70,6 +74,8 @@ class SpecialPriceController extends Controller
                 'special_prices.ps5_primary_price',
                 'special_prices.ps5_secondary_price',
                 'special_prices.ps5_offline_price',
+                'special_prices.xbox_signin_price',
+                'special_prices.xbox_home_price',
                 'special_prices.is_available',
             )
             ->get();
@@ -97,6 +103,8 @@ class SpecialPriceController extends Controller
             'ps5_primary_price'   => 'required|numeric|min:0',
             'ps5_secondary_price' => 'required|numeric|min:0',
             'ps5_offline_price'   => 'required|numeric|min:0',
+            'xbox_signin_price'   => 'nullable|numeric|min:0',
+            'xbox_home_price'     => 'nullable|numeric|min:0',
         ]);
 
         // Find the special price by ID
@@ -110,6 +118,8 @@ class SpecialPriceController extends Controller
             'ps5_primary_price'   => $request->input('ps5_primary_price'),
             'ps5_secondary_price' => $request->input('ps5_secondary_price'),
             'ps5_offline_price'   => $request->input('ps5_offline_price'),
+            'xbox_signin_price'   => $request->input('xbox_signin_price', 0),
+            'xbox_home_price'     => $request->input('xbox_home_price', 0),
         ]);
 
         // Return success response
@@ -128,6 +138,8 @@ class SpecialPriceController extends Controller
             'ps5_primary_price'   => 'nullable|numeric|min:0',
             'ps5_secondary_price' => 'nullable|numeric|min:0',
             'ps5_offline_price'   => 'nullable|numeric|min:0',
+            'xbox_signin_price'   => 'nullable|numeric|min:0',
+            'xbox_home_price'     => 'nullable|numeric|min:0',
         ]);
         // Create or update special prices
         SpecialPrice::updateOrCreate(
@@ -141,7 +153,9 @@ class SpecialPriceController extends Controller
                 'ps4_offline_price',
                 'ps5_primary_price',
                 'ps5_secondary_price',
-                'ps5_offline_price'
+                'ps5_offline_price',
+                'xbox_signin_price',
+                'xbox_home_price',
             ])
         );
 

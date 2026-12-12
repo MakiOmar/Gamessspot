@@ -22,11 +22,13 @@ class GameObserver
      * Columns that change a POS offer product (name, price, or sold/not sold).
      */
     private const POS_FIELDS = [
-        'title', 'code', 'full_price',
+        'title', 'code', 'full_price', 'console_family',
         'ps4_primary_price', 'ps4_secondary_price', 'ps4_offline_price',
         'ps5_primary_price', 'ps5_secondary_price', 'ps5_offline_price',
         'ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status',
         'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status',
+        'xbox_signin_price', 'xbox_home_price',
+        'xbox_signin_status', 'xbox_home_status',
     ];
 
     public function created(Game $game)

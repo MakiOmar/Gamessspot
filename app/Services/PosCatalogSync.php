@@ -20,6 +20,13 @@ class PosCatalogSync
 
     public const OFFERS = ['primary', 'secondary', 'offline', 'full'];
 
+    public const XBOX_PLATFORM = 'xbox';
+
+    public const XBOX_OFFERS = ['signin', 'home', 'full'];
+
+    /** All offer tokens Accounts may emit (PS + Xbox). */
+    public const ALL_OFFERS = ['primary', 'secondary', 'offline', 'full', 'signin', 'home'];
+
     private const NAME_MAX = 191;
 
     /** POS rejects upsert batches larger than this. */
@@ -66,6 +73,32 @@ class PosCatalogSync
         $linked = $game->posProducts()->get()->keyBy(fn (GamePosProduct $row) => $row->platform.'|'.$row->offer);
         $items = [];
 
+        if ($game->isXbox()) {
+            foreach (self::XBOX_OFFERS as $offer) {
+                $price = $offer === 'full'
+                    ? (float) ($game->full_price ?? 0)
+                    : (float) ($game->{'xbox_'.$offer.'_price'} ?? 0);
+                $active = $offer === 'full'
+                    ? $price > 0
+                    : (bool) $game->{'xbox_'.$offer.'_status'};
+
+                if (! $active && ! $linked->has(self::XBOX_PLATFORM.'|'.$offer)) {
+                    continue;
+                }
+
+                $items[] = [
+                    'platform' => self::XBOX_PLATFORM,
+                    'offer' => $offer,
+                    'sku' => self::gameSku((int) $game->id, self::XBOX_PLATFORM, $offer),
+                    'name' => self::offerName((string) $game->title, self::XBOX_PLATFORM, $offer),
+                    'price' => max(0, $price),
+                    'active' => $active,
+                ];
+            }
+
+            return $items;
+        }
+
         foreach (self::PLATFORMS as $platform) {
             foreach (self::OFFERS as $offer) {
                 $price = $offer === 'full'
@@ -95,7 +128,8 @@ class PosCatalogSync
 
     public static function offerName(string $title, string $platform, string $offer): string
     {
-        $suffix = ' '.ucfirst($offer).' '.strtoupper($platform);
+        $label = $offer === 'signin' ? 'Signin' : ucfirst($offer);
+        $suffix = ' '.$label.' '.strtoupper($platform);
         $title = trim($title);
 
         return mb_substr($title, 0, self::NAME_MAX - mb_strlen($suffix)).$suffix;
@@ -145,6 +179,14 @@ class PosCatalogSync
                     'active' => false,
                 ];
             }
+        }
+        foreach (self::XBOX_OFFERS as $offer) {
+            $items[] = [
+                'sku' => self::gameSku($gameId, self::XBOX_PLATFORM, $offer),
+                'name' => self::offerName($title, self::XBOX_PLATFORM, $offer),
+                'price' => 0,
+                'active' => false,
+            ];
         }
 
         $this->upsert('game', $items, $code, onlyExisting: true);

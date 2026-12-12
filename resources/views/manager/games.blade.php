@@ -82,6 +82,12 @@
                             <option value="subscription">Subscription</option>
                         </select>
 
+                        <label for="consoleFamily" class="mt-3">Console Family</label>
+                        <select id="consoleFamily" name="console_family" class="form-control" style="border-radius: 10px;" required>
+                            <option value="playstation" selected>PlayStation</option>
+                            <option value="xbox">Xbox</option>
+                        </select>
+
                         <!-- Featured for public featured catalog endpoint -->
                         <div class="form-check mt-3">
                             <input type="checkbox" class="form-check-input" id="isFeatured" name="is_featured" value="1">
@@ -106,6 +112,30 @@
                         <label for="fullPrice" class="mt-3">Full Price</label>
                         <input type="number" id="fullPrice" name="full_price" class="form-control" style="border-radius: 10px;" required>
 
+                        <div id="xboxPriceFields" class="d-none">
+                            <label for="xboxSigninPrice" class="mt-3">Xbox Sign-in Price</label>
+                            <input type="number" id="xboxSigninPrice" name="xbox_signin_price" class="form-control" style="border-radius: 10px;">
+                            <label for="xboxSigninStatus" class="mt-3">Xbox Sign-in Status</label>
+                            <select id="xboxSigninStatus" name="xbox_signin_status" class="form-control" style="border-radius: 10px;">
+                                <option value="1" selected>Available</option>
+                                <option value="0">Not Available</option>
+                            </select>
+                            <label for="xboxHomePrice" class="mt-3">Xbox Home Price</label>
+                            <input type="number" id="xboxHomePrice" name="xbox_home_price" class="form-control" style="border-radius: 10px;">
+                            <label for="xboxHomeStatus" class="mt-3">Xbox Home Status</label>
+                            <select id="xboxHomeStatus" name="xbox_home_status" class="form-control" style="border-radius: 10px;">
+                                <option value="1" selected>Available</option>
+                                <option value="0">Not Available</option>
+                            </select>
+                            <a href="#" id="xboxImageLink" target="_blank">
+                                <img id="xboxImagePreview" class="img-thumbnail" style="max-width: 150px; display:none;">
+                            </a>
+                            <br>
+                            <label for="xboxImage" class="mt-3">Xbox Image</label>
+                            <input type="file" id="xboxImage" name="xbox_image" class="form-control" style="border-radius: 10px;" accept="image/*">
+                        </div>
+
+                        <div id="playstationPriceFields">
                         <!-- PS4 Primary Price -->
                         <label for="ps4PrimaryPrice" class="mt-3">PS4 Primary Price</label>
                         <input type="number" id="ps4PrimaryPrice" name="ps4_primary_price" class="form-control" style="border-radius: 10px;">
@@ -188,6 +218,7 @@
                         <br>
                         <label for="ps5Image" class="mt-3">PS5 Image</label>
                         <input type="file" id="ps5Image" name="ps5_image" class="form-control" style="border-radius: 10px;" accept="image/*">
+                        </div>
 
                         <!-- Gallery images (max 8) -->
                         <label for="galleryImages" class="mt-3">Gallery Images</label>
@@ -377,10 +408,16 @@
                     $('#gameName').val(response.title);
                     $('#gameCode').val(response.code);
                     $('#productType').val(response.product_type || 'game');
+                    $('#consoleFamily').val(response.console_family || 'playstation');
+                    toggleConsoleFamilyFields();
                     $('#isFeatured').prop('checked', !!response.is_featured);
                     $('#displayOrder').val(response.display_order ?? '');
                     $('#excerpt').val(response.excerpt || '');
                     $('#fullPrice').val(response.full_price);
+                    $('#xboxSigninPrice').val(response.xbox_signin_price);
+                    setStatusSelect('#xboxSigninStatus', response.xbox_signin_status);
+                    $('#xboxHomePrice').val(response.xbox_home_price);
+                    setStatusSelect('#xboxHomeStatus', response.xbox_home_status);
                     $('#ps4PrimaryPrice').val(response.ps4_primary_price);
                     setStatusSelect('#ps4PrimaryStatus', response.ps4_primary_status);
                     $('#ps4SecondaryPrice').val(response.ps4_secondary_price);
@@ -413,9 +450,25 @@
                         $('#ps5ImagePreview').hide(); // Hide if no image available
                         $('#ps5ImageLink').hide();
                     }
+
+                    if (response.xbox_image_url) {
+                        $('#xboxImagePreview').attr('src', '/' + response.xbox_image_url).show();
+                        $('#xboxImageLink').attr('href', '/' + response.xbox_image_url).show();
+                    } else {
+                        $('#xboxImagePreview').hide();
+                        $('#xboxImageLink').hide();
+                    }
                 }
             });
         });
+
+        function toggleConsoleFamilyFields() {
+            var isXbox = $('#consoleFamily').val() === 'xbox';
+            $('#xboxPriceFields').toggleClass('d-none', !isXbox);
+            $('#playstationPriceFields').toggleClass('d-none', isXbox);
+        }
+        $('#consoleFamily').on('change', toggleConsoleFamilyFields);
+        toggleConsoleFamilyFields();
 
         // Handle form submission via AJAX (for both Create and Edit)
         $('#editGameForm').on('submit', function(e) {

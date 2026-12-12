@@ -79,7 +79,8 @@ class PosSaleProductResolver
     }
 
     /**
-     * `ps5_primary_stock` → [ps5, primary]; `ps4_full` → [ps4, full].
+     * `ps5_primary_stock` → [ps5, primary]; `ps4_full` → [ps4, full];
+     * `xbox_signin_stock` → [xbox, signin]; `xbox_full` → [xbox, full].
      *
      * @return array{0:string, 1:string}
      */
@@ -88,7 +89,8 @@ class PosSaleProductResolver
         $parts = explode('_', $soldItem);
         $platform = $parts[0] ?? '';
         $offer = $parts[1] ?? 'primary';
+        $fallback = $platform === PosCatalogSync::XBOX_PLATFORM ? 'signin' : 'primary';
 
-        return [$platform, in_array($offer, PosCatalogSync::OFFERS, true) ? $offer : 'primary'];
+        return [$platform, in_array($offer, PosCatalogSync::ALL_OFFERS, true) ? $offer : $fallback];
     }
 }

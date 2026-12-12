@@ -24,6 +24,7 @@ class Order extends Model
         'seller_id',
         'store_profile_id',
         'account_id',
+        'xbox_account_id',
         'buyer_phone',
         'buyer_name',
         'price',
@@ -52,11 +53,19 @@ class Order extends Model
     }
 
     /**
-     * Get the account associated with the order.
+     * Get the PlayStation account associated with the order.
      */
     public function account()
     {
         return $this->belongsTo(Account::class, 'account_id');
+    }
+
+    /**
+     * Get the Xbox account associated with the order.
+     */
+    public function xboxAccount()
+    {
+        return $this->belongsTo(XboxAccount::class, 'xbox_account_id');
     }
     /**
      * An order can have many reports.

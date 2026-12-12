@@ -124,6 +124,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Order::observe(\App\Observers\OrderObserver::class);
         \App\Models\User::observe(\App\Observers\UserObserver::class);
         \App\Models\Account::observe(\App\Observers\AccountObserver::class);
+        \App\Models\XboxAccount::observe(\App\Observers\XboxAccountObserver::class);
         \App\Models\Card::observe(\App\Observers\CardObserver::class);
         \App\Models\Game::observe(\App\Observers\GameObserver::class);
         \App\Models\CardCategory::observe(\App\Observers\CardCategoryObserver::class);

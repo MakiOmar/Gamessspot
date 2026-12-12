@@ -62,7 +62,7 @@
     </div>
     <div class="container" id="gamesListings">
         <div class="row">
-            @include('manager.partials.games_list', ['psGames' => $psGames, 'n' => $n])
+            @include('manager.partials.games_list', ['psGames' => $psGames, 'n' => $n, 'consoleFamily' => $consoleFamily ?? null])
         </div>
         {{--
         <div class="d-flex justify-content-center mt-4">
@@ -433,7 +433,8 @@
                 orderFormSubmitting = false;
 
                 // Set the modal title and hidden fields
-                $('#gameModalLabel').text(gameTitle + ' (' + type + ' PS' + platform + ')');
+                var platformLabel = (platform === 'xbox') ? 'Xbox' : ('PS' + platform);
+                $('#gameModalLabel').text(gameTitle + ' (' + type + ' ' + platformLabel + ')');
                 $('#game_id').val(gameId);
                 $('#game_type').val(type);
                 $('#game_platform').val(platform);

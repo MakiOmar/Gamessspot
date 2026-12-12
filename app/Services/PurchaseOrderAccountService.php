@@ -4,9 +4,12 @@ namespace App\Services;
 
 use App\Imports\AccountsImport;
 use App\Models\Account;
+use App\Models\Game;
 use App\Models\Order;
 use App\Models\TraderPurchaseOrder;
 use App\Models\TraderPurchaseOrderItem;
+use App\Models\XboxAccount;
+use App\Services\CacheManager;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -85,7 +88,7 @@ class PurchaseOrderAccountService
     /**
      * @param  array<string, mixed>  $attributes  account fields (mail, password, stocks, ...) without source fields
      */
-    public function createForLine(int $itemId, array $attributes): Account
+    public function createForLine(int $itemId, array $attributes): Account|XboxAccount
     {
         return DB::transaction(function () use ($itemId, $attributes) {
             [$item, $remaining] = $this->purchaseOrders->lockItemForImport($itemId);
@@ -96,10 +99,72 @@ class PurchaseOrderAccountService
                 ));
             }
 
+            $item->loadMissing('game');
+            if ($item->game && $item->game->isXbox()) {
+                $safe = array_diff_key($attributes, array_flip(array_merge(XboxAccount::SOURCE_FIELDS, array('game_id', 'cost'))));
+
+                return XboxAccount::create(array_merge($safe, XboxAccount::sourceAttributesFromItem($item)));
+            }
+
             $safe = array_diff_key($attributes, array_flip(array_merge(Account::SOURCE_FIELDS, array('game_id', 'cost'))));
 
             return Account::create(array_merge($safe, Account::sourceAttributesFromItem($item)));
         });
+    }
+
+    /**
+     * Undo a wrong Xbox import against a purchase order line.
+     */
+    public function removeXbox(XboxAccount $account, string $reason): void
+    {
+        $meta = DB::transaction(function () use ($account, $reason) {
+            if ($account->purchase_order_id === null) {
+                throw ValidationException::withMessages(['account' => 'This account is not linked to a purchase order.']);
+            }
+
+            $order = TraderPurchaseOrder::query()->lockForUpdate()->with('trader:id,name')->findOrFail($account->purchase_order_id);
+            $account = XboxAccount::query()->lockForUpdate()->findOrFail($account->id);
+
+            if (! $account->hasPurchaseSource()) {
+                throw ValidationException::withMessages(['account' => 'This account is not linked to a purchase order.']);
+            }
+
+            $sales = Order::query()->where('xbox_account_id', $account->id)->count();
+            if ($sales > 0) {
+                throw ValidationException::withMessages([
+                    'account' => "This account has {$sales} sale(s) and cannot be removed from purchase order {$order->po_number}.",
+                ]);
+            }
+
+            $meta = [
+                'account_id' => $account->id,
+                'reason' => $reason,
+                'mail' => $account->mail,
+                'game_id' => $account->game_id,
+                'trader_id' => $order->trader_id,
+                'trader_name' => $order->trader?->name,
+                'purchase_order_id' => $order->id,
+                'po_number' => $order->po_number,
+                'purchase_order_item_id' => $account->purchase_order_item_id,
+                'original_cost' => $account->original_cost !== null ? (string) $account->original_cost : null,
+            ];
+
+            $account->forceFill(array_fill_keys(XboxAccount::SOURCE_FIELDS, null))->saveQuietly();
+            $account->delete();
+
+            return $meta;
+        });
+
+        CacheManager::invalidateAccounts();
+        CacheManager::invalidateGames();
+
+        $this->activityLogger->log(
+            'xbox_account.removed_from_purchase_order',
+            'xbox_account',
+            (int) $meta['account_id'],
+            $meta['mail'] ?: ('Xbox account #'.$meta['account_id']),
+            $meta
+        );
     }
 
     /**
@@ -115,6 +180,13 @@ class PurchaseOrderAccountService
 
         return DB::transaction(function () use ($itemId, $file, $rowCount) {
             [$item, $remaining] = $this->purchaseOrders->lockItemForImport($itemId);
+            $item->loadMissing('game');
+
+            if ($item->game && $item->game->isXbox()) {
+                throw ValidationException::withMessages([
+                    'file' => 'Bulk spreadsheet import is PlayStation-only. Add Xbox accounts one at a time from Xbox Accounts.',
+                ]);
+            }
 
             if ($rowCount > $remaining) {
                 throw ValidationException::withMessages(array(

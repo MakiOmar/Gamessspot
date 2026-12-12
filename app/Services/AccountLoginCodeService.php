@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Account;
+use App\Models\XboxAccount;
 
 /**
  * Hands out the one-time login codes stored on an account (space- or comma-separated).
@@ -10,7 +11,7 @@ use App\Models\Account;
 class AccountLoginCodeService
 {
     /** Order types that deliver a login code to the buyer. */
-    public const CODE_TYPES = array('primary', 'secondary', 'full');
+    public const CODE_TYPES = array('primary', 'secondary', 'full', 'signin', 'home');
 
     /** Replacement codes an employee may fetch per order. */
     public const MAX_REFETCHES = 3;
@@ -21,11 +22,14 @@ class AccountLoginCodeService
     }
 
     /**
-     * Whether an order's sold_item may fetch replacement codes (primary, secondary, or full).
+     * Whether an order's sold_item may fetch replacement codes.
      */
     public static function canRefetchForSoldItem(?string $soldItem): bool
     {
-        return (bool) preg_match('/^ps\d+_(?:primary_stock|secondary_stock|full)$/', (string) $soldItem);
+        $soldItem = (string) $soldItem;
+
+        return (bool) preg_match('/^ps\d+_(?:primary_stock|secondary_stock|full)$/', $soldItem)
+            || (bool) preg_match('/^xbox_(?:signin_stock|home_stock|full)$/', $soldItem);
     }
 
     /**
@@ -41,7 +45,7 @@ class AccountLoginCodeService
     /**
      * Remove and return the first code; null when none are left. Call inside the sale's transaction.
      */
-    public function take(Account $account): ?string
+    public function take(Account|XboxAccount $account): ?string
     {
         $codes = $this->parse($account->login_code);
         if ($codes === array()) {
@@ -58,7 +62,7 @@ class AccountLoginCodeService
     /**
      * Put a code back at the front of the list (e.g. when its sale is undone).
      */
-    public function giveBack(Account $account, string $code): void
+    public function giveBack(Account|XboxAccount $account, string $code): void
     {
         $codes = $this->parse($account->login_code);
         if (in_array($code, $codes, true)) {

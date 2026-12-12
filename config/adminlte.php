@@ -349,6 +349,11 @@ return [
                     'route' => 'manager.games.ps5',
                     'icon' => 'bi bi-circle',
                 ],
+                [
+                    'text' => 'Xbox Games',
+                    'route' => 'manager.games.xbox',
+                    'icon' => 'bi bi-circle',
+                ],
             ],
         ],
 
@@ -372,6 +377,11 @@ return [
                 [
                     'text' => 'PS5 Subscriptions',
                     'route' => 'manager.subscriptions.ps5',
+                    'icon' => 'bi bi-circle',
+                ],
+                [
+                    'text' => 'Xbox Subscriptions',
+                    'route' => 'manager.subscriptions.xbox',
                     'icon' => 'bi bi-circle',
                 ],
             ],
@@ -420,9 +430,20 @@ return [
         // Accounts
         [
             'text' => 'Accounts',
-            'route' => 'manager.accounts',
             'icon' => 'bi bi-ui-checks-grid',
             'can' => ['view-game-accounts', 'manage-accounts'],
+            'submenu' => [
+                [
+                    'text' => 'PlayStation Accounts',
+                    'route' => 'manager.accounts',
+                    'icon' => 'bi bi-circle',
+                ],
+                [
+                    'text' => 'Xbox Accounts',
+                    'route' => 'manager.xbox-accounts',
+                    'icon' => 'bi bi-circle',
+                ],
+            ],
         ],
 
         // Traders (suppliers, purchase orders, payments)
@@ -624,6 +645,11 @@ return [
                     'route' => 'manager.games.ps5',
                     'icon' => 'bi bi-circle',
                 ],
+                [
+                    'text' => 'Xbox Games',
+                    'route' => 'manager.games.xbox',
+                    'icon' => 'bi bi-circle',
+                ],
             ],
         ],
 
@@ -647,6 +673,11 @@ return [
                 [
                     'text' => 'PS5 Subscriptions',
                     'route' => 'manager.subscriptions.ps5',
+                    'icon' => 'bi bi-circle',
+                ],
+                [
+                    'text' => 'Xbox Subscriptions',
+                    'route' => 'manager.subscriptions.xbox',
                     'icon' => 'bi bi-circle',
                 ],
             ],

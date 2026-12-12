@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use App\Models\StoresProfile;
 use App\Models\Account;
+use App\Models\XboxAccount;
 use App\Models\SpecialPrice;
 use App\Models\GalleryImage;
 use App\Services\ImageUploadService;
@@ -101,74 +102,131 @@ class ManagerController extends Controller
      */
     public function getGameById($id)
     {
-        $game = DB::table('games')
-            ->leftJoin('accounts', 'accounts.game_id', '=', 'games.id')
-            ->leftJoin('special_prices', function ($join) {
-                $join->on('games.id', '=', 'special_prices.game_id')
-                    ->where('special_prices.store_profile_id', '=', 17);
-            })
-            ->where('games.id', $id)
-            ->select(
-                'games.id',
-                'games.title',
-                'games.code',
-                'games.description',
-                'games.excerpt',
-                'games.product_type',
-                'games.full_price',
-                'games.ps4_image_url',
-                'games.ps5_image_url',
-                'games.created_at',
-                'games.updated_at',
-                'games.ps4_primary_status',
-                'games.ps4_secondary_status',
-                'games.ps5_primary_status',
-                'games.ps5_secondary_status',
-                DB::raw("COALESCE(special_prices.ps4_primary_price, games.ps4_primary_price) as ps4_primary_price"),
-                DB::raw("COALESCE(special_prices.ps4_secondary_price, games.ps4_secondary_price) as ps4_secondary_price"),
-                DB::raw("COALESCE(special_prices.ps4_offline_price, games.ps4_offline_price) as ps4_offline_price"),
-                DB::raw("COALESCE(special_prices.ps5_primary_price, games.ps5_primary_price) as ps5_primary_price"),
-                DB::raw("COALESCE(special_prices.ps5_secondary_price, games.ps5_secondary_price) as ps5_secondary_price"),
-                DB::raw("COALESCE(special_prices.ps5_offline_price, games.ps5_offline_price) as ps5_offline_price"),
-                DB::raw('COALESCE(SUM(accounts.ps4_primary_stock), 0) as ps4_primary_stock'),
-                DB::raw('COALESCE(SUM(accounts.ps4_secondary_stock), 0) as ps4_secondary_stock'),
-                DB::raw('COALESCE(SUM(accounts.ps4_offline_stock), 0) as ps4_offline_stock'),
-                DB::raw('COALESCE(SUM(accounts.ps5_primary_stock), 0) as ps5_primary_stock'),
-                DB::raw('COALESCE(SUM(accounts.ps5_secondary_stock), 0) as ps5_secondary_stock'),
-                DB::raw('COALESCE(SUM(accounts.ps5_offline_stock), 0) as ps5_offline_stock'),
-                DB::raw('COALESCE(SUM(CASE WHEN (' . Account::fullSellEligibleSql() . ') THEN 1 ELSE 0 END), 0) as ps4_full_stock'),
-                DB::raw('COALESCE(SUM(CASE WHEN (' . Account::fullSellEligibleSql() . ') THEN 1 ELSE 0 END), 0) as ps5_full_stock')
-            )
-            ->groupBy(
-                'games.id',
-                'games.title',
-                'games.code',
-                'games.description',
-                'games.excerpt',
-                'games.product_type',
-                'games.full_price',
-                'games.ps4_image_url',
-                'games.ps5_image_url',
-                'games.created_at',
-                'games.updated_at',
-                'games.ps4_primary_price',
-                'games.ps4_secondary_price',
-                'games.ps4_offline_price',
-                'games.ps5_primary_price',
-                'games.ps5_secondary_price',
-                'games.ps5_offline_price',
-                'games.ps4_primary_status',
-                'games.ps4_secondary_status',
-                'games.ps5_primary_status',
-                'games.ps5_secondary_status',
-                'special_prices.ps4_primary_price',
-                'special_prices.ps4_secondary_price',
-                'special_prices.ps4_offline_price',
-                'special_prices.ps5_primary_price',
-                'special_prices.ps5_secondary_price',
-                'special_prices.ps5_offline_price'
-            )
-            ->first();
+        $gameModel = Game::with('galleryImages')->find($id);
+        if (! $gameModel) {
+            return response()->json(['error' => 'Game not found'], 404);
+        }
+
+        if ($gameModel->isXbox()) {
+            $game = DB::table('games')
+                ->leftJoin('xbox_accounts', 'xbox_accounts.game_id', '=', 'games.id')
+                ->leftJoin('special_prices', function ($join) {
+                    $join->on('games.id', '=', 'special_prices.game_id')
+                        ->where('special_prices.store_profile_id', '=', 17);
+                })
+                ->where('games.id', $id)
+                ->select(
+                    'games.id',
+                    'games.title',
+                    'games.code',
+                    'games.description',
+                    'games.excerpt',
+                    'games.product_type',
+                    'games.console_family',
+                    'games.full_price',
+                    'games.xbox_image_url',
+                    'games.xbox_signin_status',
+                    'games.xbox_home_status',
+                    'games.created_at',
+                    'games.updated_at',
+                    DB::raw('COALESCE(special_prices.xbox_signin_price, games.xbox_signin_price) as xbox_signin_price'),
+                    DB::raw('COALESCE(special_prices.xbox_home_price, games.xbox_home_price) as xbox_home_price'),
+                    DB::raw('COALESCE(SUM(xbox_accounts.signin_stock), 0) as xbox_signin_stock'),
+                    DB::raw('COALESCE(SUM(xbox_accounts.home_stock), 0) as xbox_home_stock'),
+                    DB::raw('COALESCE(SUM(CASE WHEN ('.XboxAccount::fullSellEligibleSql().') THEN 1 ELSE 0 END), 0) as xbox_full_stock')
+                )
+                ->groupBy(
+                    'games.id',
+                    'games.title',
+                    'games.code',
+                    'games.description',
+                    'games.excerpt',
+                    'games.product_type',
+                    'games.console_family',
+                    'games.full_price',
+                    'games.xbox_image_url',
+                    'games.created_at',
+                    'games.updated_at',
+                    'games.xbox_signin_price',
+                    'games.xbox_home_price',
+                    'games.xbox_signin_status',
+                    'games.xbox_home_status',
+                    'special_prices.xbox_signin_price',
+                    'special_prices.xbox_home_price'
+                )
+                ->first();
+        } else {
+            $game = DB::table('games')
+                ->leftJoin('accounts', 'accounts.game_id', '=', 'games.id')
+                ->leftJoin('special_prices', function ($join) {
+                    $join->on('games.id', '=', 'special_prices.game_id')
+                        ->where('special_prices.store_profile_id', '=', 17);
+                })
+                ->where('games.id', $id)
+                ->select(
+                    'games.id',
+                    'games.title',
+                    'games.code',
+                    'games.description',
+                    'games.excerpt',
+                    'games.product_type',
+                    'games.console_family',
+                    'games.full_price',
+                    'games.ps4_image_url',
+                    'games.ps5_image_url',
+                    'games.created_at',
+                    'games.updated_at',
+                    'games.ps4_primary_status',
+                    'games.ps4_secondary_status',
+                    'games.ps5_primary_status',
+                    'games.ps5_secondary_status',
+                    DB::raw("COALESCE(special_prices.ps4_primary_price, games.ps4_primary_price) as ps4_primary_price"),
+                    DB::raw("COALESCE(special_prices.ps4_secondary_price, games.ps4_secondary_price) as ps4_secondary_price"),
+                    DB::raw("COALESCE(special_prices.ps4_offline_price, games.ps4_offline_price) as ps4_offline_price"),
+                    DB::raw("COALESCE(special_prices.ps5_primary_price, games.ps5_primary_price) as ps5_primary_price"),
+                    DB::raw("COALESCE(special_prices.ps5_secondary_price, games.ps5_secondary_price) as ps5_secondary_price"),
+                    DB::raw("COALESCE(special_prices.ps5_offline_price, games.ps5_offline_price) as ps5_offline_price"),
+                    DB::raw('COALESCE(SUM(accounts.ps4_primary_stock), 0) as ps4_primary_stock'),
+                    DB::raw('COALESCE(SUM(accounts.ps4_secondary_stock), 0) as ps4_secondary_stock'),
+                    DB::raw('COALESCE(SUM(accounts.ps4_offline_stock), 0) as ps4_offline_stock'),
+                    DB::raw('COALESCE(SUM(accounts.ps5_primary_stock), 0) as ps5_primary_stock'),
+                    DB::raw('COALESCE(SUM(accounts.ps5_secondary_stock), 0) as ps5_secondary_stock'),
+                    DB::raw('COALESCE(SUM(accounts.ps5_offline_stock), 0) as ps5_offline_stock'),
+                    DB::raw('COALESCE(SUM(CASE WHEN (' . Account::fullSellEligibleSql() . ') THEN 1 ELSE 0 END), 0) as ps4_full_stock'),
+                    DB::raw('COALESCE(SUM(CASE WHEN (' . Account::fullSellEligibleSql() . ') THEN 1 ELSE 0 END), 0) as ps5_full_stock')
+                )
+                ->groupBy(
+                    'games.id',
+                    'games.title',
+                    'games.code',
+                    'games.description',
+                    'games.excerpt',
+                    'games.product_type',
+                    'games.console_family',
+                    'games.full_price',
+                    'games.ps4_image_url',
+                    'games.ps5_image_url',
+                    'games.created_at',
+                    'games.updated_at',
+                    'games.ps4_primary_price',
+                    'games.ps4_secondary_price',
+                    'games.ps4_offline_price',
+                    'games.ps5_primary_price',
+                    'games.ps5_secondary_price',
+                    'games.ps5_offline_price',
+                    'games.ps4_primary_status',
+                    'games.ps4_secondary_status',
+                    'games.ps5_primary_status',
+                    'games.ps5_secondary_status',
+                    'special_prices.ps4_primary_price',
+                    'special_prices.ps4_secondary_price',
+                    'special_prices.ps4_offline_price',
+                    'special_prices.ps5_primary_price',
+                    'special_prices.ps5_secondary_price',
+                    'special_prices.ps5_offline_price'
+                )
+                ->first();
+        }
 
         if (!$game) {
             return response()->json([
@@ -176,18 +234,12 @@ class ManagerController extends Controller
             ], 404);
         }
 
-        $gameModel = Game::with('galleryImages')->find($id);
-
         return response()->json([
             'success' => true,
             'data' => array_merge((array) $game, [
                 'pos_offers' => (object) (GamePosProduct::shopOffersFor([(int) $game->id])[(int) $game->id] ?? []),
-                'gallery' => $gameModel ? $gameModel->galleryApiPayload() : [],
-                'reviews' => $gameModel ? $gameModel->reviewsApiPayload() : [
-                    'average' => 0,
-                    'count' => 0,
-                    'items' => [],
-                ],
+                'gallery' => $gameModel->galleryApiPayload(),
+                'reviews' => $gameModel->reviewsApiPayload(),
             ]),
         ]);
     }
@@ -215,7 +267,12 @@ class ManagerController extends Controller
         'title'                => 'required|string|max:255',
         'code'                 => 'required|string|max:255',
         'product_type'         => 'required|in:' . implode(',', Game::PRODUCT_TYPES),
+        'console_family'       => 'required|in:' . implode(',', Game::CONSOLE_FAMILIES),
         'full_price'           => 'required|numeric|min:0',
+        'xbox_signin_price'    => 'nullable|numeric|min:0',
+        'xbox_home_price'      => 'nullable|numeric|min:0',
+        'xbox_signin_status'   => 'nullable|boolean',
+        'xbox_home_status'     => 'nullable|boolean',
         'ps4_primary_price'    => 'nullable|numeric|min:0',
         'ps4_secondary_price'  => 'nullable|numeric|min:0',
         'ps4_offline_price'    => 'nullable|numeric|min:0',
@@ -224,12 +281,13 @@ class ManagerController extends Controller
         'ps5_offline_price'    => 'nullable|numeric|min:0',
         'ps4_image'            => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
         'ps5_image'            => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
-        'ps4_primary_status'   => 'required|boolean',
-        'ps4_secondary_status' => 'required|boolean',
-        'ps4_offline_status'   => 'required|boolean',
-        'ps5_primary_status'   => 'required|boolean',
-        'ps5_secondary_status' => 'required|boolean',
-        'ps5_offline_status'   => 'required|boolean',
+        'xbox_image'           => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
+        'ps4_primary_status'   => 'nullable|boolean',
+        'ps4_secondary_status' => 'nullable|boolean',
+        'ps4_offline_status'   => 'nullable|boolean',
+        'ps5_primary_status'   => 'nullable|boolean',
+        'ps5_secondary_status' => 'nullable|boolean',
+        'ps5_offline_status'   => 'nullable|boolean',
         'description'          => 'nullable|string',
         'excerpt'              => 'nullable|string|max:500',
         'is_featured'          => 'nullable|boolean',
@@ -240,14 +298,20 @@ class ManagerController extends Controller
         'delete_gallery_ids.*' => 'integer',
         ]);
 
-        $data = $request->except('_token', 'ps4_image', 'ps5_image', 'gallery_images', 'delete_gallery_ids'); // Exclude image files from mass assignment
+        $data = $request->except('_token', 'ps4_image', 'ps5_image', 'xbox_image', 'gallery_images', 'delete_gallery_ids');
         $data['description'] = Game::sanitizeDescription($request->input('description'));
         $excerpt = trim((string) $request->input('excerpt', ''));
         $data['excerpt'] = $excerpt !== '' ? $excerpt : null;
         $data['is_featured'] = $request->boolean('is_featured');
         $data['display_order'] = $request->filled('display_order') ? (int) $request->input('display_order') : null;
+        $data['console_family'] = Game::normalizeConsoleFamily($data['console_family'] ?? null);
+        $data['xbox_signin_status'] = $request->boolean('xbox_signin_status');
+        $data['xbox_home_status'] = $request->boolean('xbox_home_status');
+        foreach (['ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status', 'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status'] as $statusField) {
+            $data[$statusField] = $request->boolean($statusField);
+        }
 
-        foreach (['ps4', 'ps5'] as $platform) {
+        foreach (['ps4', 'ps5', 'xbox'] as $platform) {
             $newPath = $this->storePlatformImage($request, $platform, $game->{"{$platform}_image_url"});
             if ($newPath !== null) {
                 $data["{$platform}_image_url"] = $newPath;
@@ -354,7 +418,12 @@ class ManagerController extends Controller
         'title'                => 'required|string|max:255',
         'code'                 => 'required|string|max:255',
         'product_type'         => 'required|in:' . implode(',', Game::PRODUCT_TYPES),
+        'console_family'       => 'required|in:' . implode(',', Game::CONSOLE_FAMILIES),
         'full_price'           => 'required|numeric|min:0',
+        'xbox_signin_price'    => 'nullable|numeric|min:0',
+        'xbox_home_price'      => 'nullable|numeric|min:0',
+        'xbox_signin_status'   => 'nullable|boolean',
+        'xbox_home_status'     => 'nullable|boolean',
         'ps4_primary_price'    => 'nullable|numeric|min:0',
         'ps4_secondary_price'  => 'nullable|numeric|min:0',
         'ps4_offline_price'    => 'nullable|numeric|min:0',
@@ -363,12 +432,13 @@ class ManagerController extends Controller
         'ps5_offline_price'    => 'nullable|numeric|min:0',
         'ps4_image'            => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
         'ps5_image'            => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
-        'ps4_primary_status'   => 'required|boolean',
-        'ps4_secondary_status' => 'required|boolean',
-        'ps4_offline_status'   => 'required|boolean',
-        'ps5_primary_status'   => 'required|boolean',
-        'ps5_secondary_status' => 'required|boolean',
-        'ps5_offline_status'   => 'required|boolean',
+        'xbox_image'           => 'nullable|image:allow_svg|mimes:webp,jpeg,png,jpg,gif,svg|max:2048',
+        'ps4_primary_status'   => 'nullable|boolean',
+        'ps4_secondary_status' => 'nullable|boolean',
+        'ps4_offline_status'   => 'nullable|boolean',
+        'ps5_primary_status'   => 'nullable|boolean',
+        'ps5_secondary_status' => 'nullable|boolean',
+        'ps5_offline_status'   => 'nullable|boolean',
         'description'          => 'nullable|string',
         'excerpt'              => 'nullable|string|max:500',
         'is_featured'          => 'nullable|boolean',
@@ -381,9 +451,15 @@ class ManagerController extends Controller
         $validatedData['excerpt'] = $excerpt !== '' ? $excerpt : null;
         $validatedData['is_featured'] = $request->boolean('is_featured');
         $validatedData['display_order'] = $request->filled('display_order') ? (int) $request->input('display_order') : null;
+        $validatedData['console_family'] = Game::normalizeConsoleFamily($validatedData['console_family'] ?? null);
+        $validatedData['xbox_signin_status'] = $request->boolean('xbox_signin_status');
+        $validatedData['xbox_home_status'] = $request->boolean('xbox_home_status');
+        foreach (['ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status', 'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status'] as $statusField) {
+            $validatedData[$statusField] = $request->boolean($statusField);
+        }
         unset($validatedData['gallery_images']);
 
-        foreach (['ps4', 'ps5'] as $platform) {
+        foreach (['ps4', 'ps5', 'xbox'] as $platform) {
             $newPath = $this->storePlatformImage($request, $platform);
             if ($newPath !== null) {
                 $validatedData["{$platform}_image_url"] = $newPath;
@@ -520,6 +596,11 @@ class ManagerController extends Controller
                     ->where('special_prices.store_profile_id', '=', $storeProfileId);
             })
             ->where('games.product_type', $productType)
+            ->where(function ($q) {
+                $q->where('games.console_family', Game::CONSOLE_PLAYSTATION)
+                    ->orWhereNull('games.console_family')
+                    ->orWhere('games.console_family', '');
+            })
             ->groupBy(
                 'games.id',
                 'games.title',
@@ -539,6 +620,124 @@ class ManagerController extends Controller
             )
             ->havingRaw("SUM(accounts.{$offline_stock}) > 0 OR SUM(accounts.{$primary_stock}) > 0 OR SUM(accounts.{$secondary_stock}) > 0 OR SUM(CASE WHEN (" . Account::fullSellEligibleSql() . ") THEN 1 ELSE 0 END) > 0")
             ->get();
+    }
+
+    public function showXboxGames()
+    {
+        return $this->getXboxGamesByPlatform(Game::TYPE_GAME);
+    }
+
+    public function showXboxSubscriptions()
+    {
+        return $this->getXboxGamesByPlatform(Game::TYPE_SUBSCRIPTION);
+    }
+
+    public function searchXboxGames(Request $request)
+    {
+        return $this->searchXboxPlatformListings($request, Game::TYPE_GAME);
+    }
+
+    public function searchXboxSubscriptions(Request $request)
+    {
+        return $this->searchXboxPlatformListings($request, Game::TYPE_SUBSCRIPTION);
+    }
+
+    public function getXboxGamesByPlatform(string $productType = Game::TYPE_GAME)
+    {
+        $productType = Game::normalizeProductType($productType);
+        $user = Auth::user();
+        $storeProfileId = $user->store_profile_id;
+        $psGames = $this->fetchXboxGamesByPlatform($productType, $storeProfileId);
+        $storeProfiles = StoresProfile::all();
+        $n = 'xbox';
+        $isSubscription = $productType === Game::TYPE_SUBSCRIPTION;
+        $pageTitle = $isSubscription ? 'Manager - Xbox Subscriptions' : 'Manager - Xbox Games';
+        $pageHeading = $isSubscription ? 'Xbox Subscriptions' : 'Xbox Games';
+        $pageDescription = $isSubscription
+            ? 'Sell Xbox subscription account shares.'
+            : 'Sell Xbox sign-in, home, and full accounts.';
+        $searchRoute = $isSubscription
+            ? route('manager.subscriptions.search.xbox')
+            : route('manager.games.search.xbox');
+        $consoleFamily = Game::CONSOLE_XBOX;
+
+        return view('manager.games_listings', compact(
+            'psGames',
+            'n',
+            'storeProfiles',
+            'pageTitle',
+            'pageHeading',
+            'pageDescription',
+            'searchRoute',
+            'productType',
+            'consoleFamily'
+        ));
+    }
+
+    private function fetchXboxGamesByPlatform(string $productType, ?int $storeProfileId)
+    {
+        return DB::table('xbox_accounts')
+            ->select(
+                'games.id',
+                'games.title',
+                'games.code',
+                'games.product_type',
+                'games.full_price',
+                'games.xbox_image_url as image_url',
+                'games.xbox_signin_status as signin_status',
+                'games.xbox_home_status as home_status',
+                DB::raw('COALESCE(special_prices.xbox_signin_price, games.xbox_signin_price) as signin_price'),
+                DB::raw('COALESCE(special_prices.xbox_home_price, games.xbox_home_price) as home_price'),
+                DB::raw('SUM(xbox_accounts.signin_stock) as signin_stock'),
+                DB::raw('SUM(xbox_accounts.home_stock) as home_stock'),
+                DB::raw('SUM(CASE WHEN ('.XboxAccount::fullSellEligibleSql().') THEN 1 ELSE 0 END) as full_stock')
+            )
+            ->join('games', 'xbox_accounts.game_id', '=', 'games.id')
+            ->leftJoin('special_prices', function ($join) use ($storeProfileId) {
+                $join->on('games.id', '=', 'special_prices.game_id')
+                    ->where('special_prices.store_profile_id', '=', $storeProfileId);
+            })
+            ->where('games.product_type', $productType)
+            ->where('games.console_family', Game::CONSOLE_XBOX)
+            ->groupBy(
+                'games.id',
+                'games.title',
+                'games.code',
+                'games.product_type',
+                'games.full_price',
+                'games.xbox_image_url',
+                'games.xbox_signin_status',
+                'games.xbox_home_status',
+                'games.xbox_signin_price',
+                'games.xbox_home_price',
+                'special_prices.xbox_signin_price',
+                'special_prices.xbox_home_price'
+            )
+            ->havingRaw('SUM(xbox_accounts.signin_stock) > 0 OR SUM(xbox_accounts.home_stock) > 0 OR SUM(CASE WHEN ('.XboxAccount::fullSellEligibleSql().') THEN 1 ELSE 0 END) > 0')
+            ->get();
+    }
+
+    private function searchXboxPlatformListings(Request $request, string $productType)
+    {
+        $term = trim((string) $request->input('query', ''));
+        $storeProfileId = Auth::user()->store_profile_id;
+        $games = $this->fetchXboxGamesByPlatform($productType, $storeProfileId);
+        if ($term !== '') {
+            $lower = mb_strtolower($term);
+            $games = $games->filter(function ($game) use ($lower) {
+                return str_contains(mb_strtolower((string) $game->title), $lower)
+                    || str_contains(mb_strtolower((string) $game->code), $lower);
+            })->values();
+        }
+
+        $n = 'xbox';
+        $consoleFamily = Game::CONSOLE_XBOX;
+        $html = '';
+        foreach ($games as $game) {
+            $html .= view('manager.partials.xbox_game_card', ['game' => $game, 'platform' => 'xbox'])->render();
+        }
+
+        return response($html);
     }
 
     /**
@@ -669,10 +868,23 @@ class ManagerController extends Controller
      */
     public function getFeaturedGamesByPlatformApi($platform)
     {
+        if (strtolower((string) $platform) === 'xbox') {
+            if (request()->has('count')) {
+                $count = $this->resolveFeaturedCount();
+
+                return response()->json([
+                    'count' => $count,
+                    'data' => $this->listXboxGamesByPlatformApi(true, $count),
+                ]);
+            }
+
+            return $this->paginateXboxGamesByPlatformApi(true);
+        }
+
         $platform = (int) $platform;
 
         if ( ! in_array( $platform, array( 4, 5 ), true ) ) {
-            return response()->json( array( 'error' => 'Invalid platform. Use 4 for PS4 or 5 for PS5.' ), 400 );
+            return response()->json( array( 'error' => 'Invalid platform. Use 4 for PS4, 5 for PS5, or xbox.' ), 400 );
         }
 
         if ( request()->has('count') ) {
@@ -688,13 +900,17 @@ class ManagerController extends Controller
     }
 
     /**
-     * Get games by platform (PS4 or PS5) via API with detailed availability for each type.
+     * Get games by platform (PS4, PS5, or Xbox) via API with detailed availability for each type.
      *
-     * @param int $platform (4 for PS4, 5 for PS5)
+     * @param int|string $platform 4|5|xbox
      * @return \Illuminate\Http\JsonResponse
      */
     public function getGamesByPlatformApi($platform)
     {
+        if (strtolower((string) $platform) === 'xbox') {
+            return $this->paginateXboxGamesByPlatformApi(false);
+        }
+
         return $this->paginateGamesByPlatformApi((int) $platform, false);
     }
 
@@ -780,7 +996,12 @@ class ManagerController extends Controller
                      ->where('special_prices.store_profile_id', '=', $storeProfileId)
                      ->where('special_prices.is_available', '=', 1);
             })
-            ->where('games.product_type', $productType);
+            ->where('games.product_type', $productType)
+            ->where(function ($q) {
+                $q->where('games.console_family', Game::CONSOLE_PLAYSTATION)
+                    ->orWhereNull('games.console_family')
+                    ->orWhere('games.console_family', '');
+            });
 
         if ( $featuredOnly ) {
             $psGamesQuery->where('games.is_featured', 1);
@@ -952,6 +1173,190 @@ class ManagerController extends Controller
         }
 
         return response()->json( $psGames );
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function listXboxGamesByPlatformApi(bool $featuredOnly, int $limit): array
+    {
+        $result = $this->paginateXboxGamesByPlatformApi($featuredOnly, $limit);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * Xbox catalog: types signin / home / full.
+     *
+     * @return \Illuminate\Http\JsonResponse|array
+     */
+    private function paginateXboxGamesByPlatformApi(bool $featuredOnly = false, ?int $limit = null)
+    {
+        $productType = Game::normalizeProductType(request()->input('product_type', Game::TYPE_GAME));
+        $storeProfileId = 17;
+
+        $query = DB::table('xbox_accounts')
+            ->select(
+                'games.id',
+                'games.title',
+                'games.code',
+                'games.product_type',
+                'games.excerpt',
+                'games.xbox_image_url as image_url',
+                DB::raw('COALESCE(special_prices.xbox_signin_price, games.xbox_signin_price) as signin_price'),
+                DB::raw('COALESCE(special_prices.xbox_home_price, games.xbox_home_price) as home_price'),
+                'games.full_price',
+                'games.xbox_signin_status as signin_status',
+                'games.xbox_home_status as home_status',
+                DB::raw('SUM(xbox_accounts.signin_stock) as total_signin_stock'),
+                DB::raw('SUM(xbox_accounts.home_stock) as total_home_stock'),
+                DB::raw('SUM(CASE WHEN ('.XboxAccount::fullSellEligibleSql().') THEN 1 ELSE 0 END) as total_full_stock')
+            )
+            ->join('games', 'xbox_accounts.game_id', '=', 'games.id')
+            ->leftJoin('special_prices', function ($join) use ($storeProfileId) {
+                $join->on('games.id', '=', 'special_prices.game_id')
+                    ->where('special_prices.store_profile_id', '=', $storeProfileId)
+                    ->where('special_prices.is_available', '=', 1);
+            })
+            ->where('games.product_type', $productType)
+            ->where('games.console_family', Game::CONSOLE_XBOX);
+
+        if ($featuredOnly) {
+            $query->where('games.is_featured', 1);
+        }
+
+        $term = mb_substr(trim((string) request()->input('q', request()->input('search', ''))), 0, 120);
+        if ($term !== '') {
+            $pattern = LikePattern::contains($term);
+            $query->where(function ($q) use ($pattern) {
+                $q->where('games.title', 'like', $pattern)->orWhere('games.code', 'like', $pattern);
+            });
+        }
+
+        $query->groupBy(
+            'games.id',
+            'games.title',
+            'games.code',
+            'games.product_type',
+            'games.excerpt',
+            'games.full_price',
+            'games.xbox_image_url',
+            'special_prices.xbox_signin_price',
+            'games.xbox_signin_price',
+            'special_prices.xbox_home_price',
+            'games.xbox_home_price',
+            'games.xbox_signin_status',
+            'games.xbox_home_status'
+        );
+
+        $query->havingRaw(
+            request()->boolean('in_stock_only')
+                ? '(games.xbox_signin_status = 1 AND SUM(xbox_accounts.signin_stock) > 0)'
+                    .' OR (games.xbox_home_status = 1 AND SUM(xbox_accounts.home_stock) > 0)'
+                    .' OR SUM(CASE WHEN ('.XboxAccount::fullSellEligibleSql().') THEN 1 ELSE 0 END) > 0'
+                : 'SUM(xbox_accounts.signin_stock) > 0 OR SUM(xbox_accounts.home_stock) > 0'
+                    .' OR SUM(CASE WHEN ('.XboxAccount::fullSellEligibleSql().') THEN 1 ELSE 0 END) > 0'
+        );
+
+        $query->orderByRaw('games.display_order IS NULL')
+            ->orderBy('games.display_order')
+            ->orderByDesc('games.id');
+
+        if ($limit !== null) {
+            $rows = $query->limit($limit)->get();
+            $gameIds = $rows->pluck('id')->toArray();
+        } else {
+            $paginator = $query->paginate(20)->withQueryString();
+            $gameIds = $paginator->pluck('id')->toArray();
+        }
+
+        $ratingByGameId = [];
+        if (! empty($gameIds)) {
+            $ratingByGameId = DB::table('reviews')
+                ->selectRaw('reviewable_id, AVG(stars) as average, COUNT(*) as count')
+                ->where('reviewable_type', (new Game())->getMorphClass())
+                ->where('status', \App\Models\Review::STATUS_APPROVED)
+                ->whereIn('reviewable_id', $gameIds)
+                ->groupBy('reviewable_id')
+                ->get()
+                ->keyBy('reviewable_id');
+        }
+
+        $posOffersByGameId = GamePosProduct::shopOffersFor(array_map('intval', $gameIds));
+
+        $mapGame = function ($game) use ($ratingByGameId, $posOffersByGameId) {
+            $types = [
+                'signin' => $this->calculateXboxTypeAvailability($game, 'signin'),
+                'home' => $this->calculateXboxTypeAvailability($game, 'home'),
+                'full' => $this->calculateXboxTypeAvailability($game, 'full'),
+            ];
+            $rating = $ratingByGameId[$game->id] ?? null;
+            $excerpt = trim((string) ($game->excerpt ?? ''));
+
+            return [
+                'id' => $game->id,
+                'title' => $game->title,
+                'code' => $game->code,
+                'product_type' => $game->product_type,
+                'console_family' => Game::CONSOLE_XBOX,
+                'excerpt' => $excerpt !== '' ? $excerpt : null,
+                'image_url' => $game->image_url,
+                'types' => $types,
+                'pos_offers' => (object) array_intersect_key(
+                    $posOffersByGameId[(int) $game->id] ?? [],
+                    ['xbox' => true]
+                ),
+                'rating_average' => $rating ? round((float) $rating->average, 1) : 0,
+                'rating_count' => $rating ? (int) $rating->count : 0,
+            ];
+        };
+
+        if ($limit !== null) {
+            return $rows->map($mapGame)->values()->all();
+        }
+
+        $paginator->setCollection($paginator->getCollection()->map($mapGame));
+
+        return response()->json($paginator);
+    }
+
+    /**
+     * @param  object  $game
+     * @return array{available:bool,stock:int,price:float,status:string,reason:?string}
+     */
+    private function calculateXboxTypeAvailability(object $game, string $type): array
+    {
+        if ($type === 'full') {
+            $stock = (int) ($game->total_full_stock ?? 0);
+            $available = $stock > 0;
+
+            return [
+                'available' => $available,
+                'stock' => $stock,
+                'price' => (float) ($game->full_price ?? 0),
+                'status' => $available ? 'enabled' : 'disabled',
+                'reason' => $available ? null : 'No full accounts available.',
+            ];
+        }
+
+        $stock = (int) ($game->{'total_'.$type.'_stock'} ?? 0);
+        $status = (bool) ($game->{$type.'_status'} ?? false);
+        $price = (float) ($game->{$type.'_price'} ?? 0);
+        $available = $stock > 0 && $status;
+        $reason = null;
+        if (! $status) {
+            $reason = 'This type is currently disabled for this game.';
+        } elseif ($stock === 0) {
+            $reason = 'Out of stock.';
+        }
+
+        return [
+            'available' => $available,
+            'stock' => $stock,
+            'price' => $price,
+            'status' => $status ? 'enabled' : 'disabled',
+            'reason' => $reason,
+        ];
     }
 
     /**

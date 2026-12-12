@@ -67,6 +67,14 @@ class Game extends Model
         self::TYPE_SUBSCRIPTION,
     ];
 
+    public const CONSOLE_PLAYSTATION = 'playstation';
+    public const CONSOLE_XBOX = 'xbox';
+
+    public const CONSOLE_FAMILIES = [
+        self::CONSOLE_PLAYSTATION,
+        self::CONSOLE_XBOX,
+    ];
+
     /** Uploaded covers and gallery images are scaled down to this width. */
     public const IMAGE_MAX_WIDTH = 500;
 
@@ -75,9 +83,14 @@ class Game extends Model
         'title',
         'code',
         'product_type',
+        'console_family',
         'is_featured',
         'display_order',
         'full_price',
+        'xbox_signin_price',
+        'xbox_signin_status',
+        'xbox_home_price',
+        'xbox_home_status',
         'ps4_primary_price',
         'ps4_secondary_price',
         'ps4_offline_price',
@@ -85,6 +98,7 @@ class Game extends Model
         'ps5_offline_price',
         'ps4_image_url',
         'ps5_image_url',
+        'xbox_image_url',
         'ps4_primary_status',
         'ps4_secondary_status',
         'ps4_offline_status',
@@ -105,6 +119,8 @@ class Game extends Model
         'ps5_primary_status' => 'boolean',
         'ps5_secondary_status' => 'boolean',
         'ps5_offline_status' => 'boolean',
+        'xbox_signin_status' => 'boolean',
+        'xbox_home_status' => 'boolean',
     ];
 
     /**
@@ -113,6 +129,46 @@ class Game extends Model
     public function accounts()
     {
         return $this->hasMany(Account::class);
+    }
+
+    public function xboxAccounts()
+    {
+        return $this->hasMany(XboxAccount::class);
+    }
+
+    public function isXbox(): bool
+    {
+        return $this->console_family === self::CONSOLE_XBOX;
+    }
+
+    public function isPlayStation(): bool
+    {
+        return $this->console_family === self::CONSOLE_PLAYSTATION
+            || $this->console_family === null
+            || $this->console_family === '';
+    }
+
+    public function scopePlayStation($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('console_family', self::CONSOLE_PLAYSTATION)
+                ->orWhereNull('console_family')
+                ->orWhere('console_family', '');
+        });
+    }
+
+    public function scopeXbox($query)
+    {
+        return $query->where('console_family', self::CONSOLE_XBOX);
+    }
+
+    public static function normalizeConsoleFamily(?string $family): string
+    {
+        $family = $family ?: self::CONSOLE_PLAYSTATION;
+
+        return in_array($family, self::CONSOLE_FAMILIES, true)
+            ? $family
+            : self::CONSOLE_PLAYSTATION;
     }
 
     public function posProducts()

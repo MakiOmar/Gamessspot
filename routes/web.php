@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AdminLoginController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\XboxAccountController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\TraderController;
 use App\Http\Controllers\TraderPaymentController;
@@ -622,8 +623,10 @@ Route::prefix('manager')->group(function () {
                 Route::get('/ps4', [ManagerController::class, 'showPS4Games'])->name('manager.games.ps4');
                 Route::get('/ps4/woocommerce', [ManagerController::class, 'showWooCommerceEligiblePS4Games'])->name('manager.games.ps4.woocommerce');
                 Route::get('/ps5', [ManagerController::class, 'showPS5Games'])->name('manager.games.ps5');
+                Route::get('/xbox', [ManagerController::class, 'showXboxGames'])->name('manager.games.xbox');
                 Route::get('/search/ps4', [ManagerController::class, 'searchPS4Games'])->name('manager.games.search.ps4');
                 Route::get('/search/ps5', [ManagerController::class, 'searchPS5Games'])->name('manager.games.search.ps5');
+                Route::get('/search/xbox', [ManagerController::class, 'searchXboxGames'])->name('manager.games.search.xbox');
                 Route::get('/search', [ManagerController::class, 'searchGamesByTitle'])->name('manager.games.search');
             });
 
@@ -631,8 +634,10 @@ Route::prefix('manager')->group(function () {
                 Route::get('/', [ManagerController::class, 'showSubscriptions'])->name('manager.subscriptions');
                 Route::get('/ps4', [ManagerController::class, 'showPS4Subscriptions'])->name('manager.subscriptions.ps4');
                 Route::get('/ps5', [ManagerController::class, 'showPS5Subscriptions'])->name('manager.subscriptions.ps5');
+                Route::get('/xbox', [ManagerController::class, 'showXboxSubscriptions'])->name('manager.subscriptions.xbox');
                 Route::get('/search/ps4', [ManagerController::class, 'searchPS4Subscriptions'])->name('manager.subscriptions.search.ps4');
                 Route::get('/search/ps5', [ManagerController::class, 'searchPS5Subscriptions'])->name('manager.subscriptions.search.ps5');
+                Route::get('/search/xbox', [ManagerController::class, 'searchXboxSubscriptions'])->name('manager.subscriptions.search.xbox');
                 Route::get('/search', [ManagerController::class, 'searchSubscriptionsByTitle'])->name('manager.subscriptions.search');
             });
         });
@@ -664,6 +669,21 @@ Route::prefix('manager')->group(function () {
                 Route::patch('/{id}/stock', [AccountController::class, 'updateStock'])->name('manager.accounts.updateStock');
                 Route::put('/{id}', [AccountController::class, 'update'])->name('manager.accounts.update');
                 Route::delete('/{id}', [AccountController::class, 'destroy'])->name('manager.accounts.destroy');
+            });
+        });
+
+        Route::prefix('xbox-accounts')->group(function () {
+            Route::middleware('can:view-game-accounts')->group(function () {
+                Route::get('/', [XboxAccountController::class, 'index'])->name('manager.xbox-accounts');
+                Route::get('/search', [XboxAccountController::class, 'search'])->name('manager.xbox-accounts.search');
+            });
+
+            Route::middleware('can:manage-accounts')->group(function () {
+                Route::post('/store', [XboxAccountController::class, 'store'])->name('manager.xbox-accounts.store');
+                Route::get('/{id}/edit', [XboxAccountController::class, 'edit'])->name('manager.xbox-accounts.edit');
+                Route::patch('/{id}/stock', [XboxAccountController::class, 'updateStock'])->name('manager.xbox-accounts.updateStock');
+                Route::put('/{id}', [XboxAccountController::class, 'update'])->name('manager.xbox-accounts.update');
+                Route::delete('/{id}', [XboxAccountController::class, 'destroy'])->name('manager.xbox-accounts.destroy');
             });
         });
 
@@ -717,6 +737,9 @@ Route::prefix('manager')->group(function () {
             Route::post('/accounts/{id}/remove-from-purchase-order', [AccountController::class, 'removeFromPurchaseOrder'])
                 ->whereNumber('id')
                 ->name('manager.accounts.remove-from-purchase-order');
+            Route::post('/xbox-accounts/{id}/remove-from-purchase-order', [XboxAccountController::class, 'removeFromPurchaseOrder'])
+                ->whereNumber('id')
+                ->name('manager.xbox-accounts.remove-from-purchase-order');
         });
 
         // Sell log: read access (includes call center — search/view order details only)

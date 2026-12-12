@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Account;
+use App\Models\XboxAccount;
+use App\Models\Game;
 use Illuminate\Http\Request;
 use App\Exports\CustomersExport;
 use Maatwebsite\Excel\Facades\Excel;
@@ -26,6 +28,7 @@ use App\Services\CacheManager;
 use App\Services\CardSourcingService;
 use App\Models\CardCategory;
 use App\Services\AccountLoginCodeService;
+use App\Services\XboxOrderSaleService;
 use App\Support\PhoneUserResolver;
 use Illuminate\Support\Facades\Log;
 
@@ -110,7 +113,8 @@ class OrderController extends Controller
         // Get only today's orders
         $ordersQuery = Order::with([
             'seller',
-            'account.game', // Load game through account
+            'account.game',
+            'xboxAccount.game',
             'card.category',
             'reports'
         ])->whereDate('created_at', Carbon::today());
@@ -166,7 +170,7 @@ class OrderController extends Controller
         ]);
 
         try {
-            $orders = Order::with(['seller', 'account.game', 'card'])
+            $orders = Order::with(['seller', 'account.game', 'xboxAccount.game', 'card'])
             ->where('buyer_phone', $validatedData['buyer_phone'])
             ->orderBy('created_at', 'desc')
             ->take(10)
@@ -290,7 +294,7 @@ class OrderController extends Controller
         }
 
         // Build the query to filter orders
-        $orders = Order::with(array( 'seller', 'account.game', 'card.category' ));
+        $orders = Order::with(array( 'seller', 'account.game', 'xboxAccount.game', 'card.category' ));
         // Restrict to own sales unless the user can search all customer orders
         if (! $user->can('search-customer-orders')) {
             $orders->where('seller_id', $user->id);
@@ -325,6 +329,7 @@ class OrderController extends Controller
                     // Search by game title (related through account's game)
                     ->orWhereHas(
                         'account.game',
+                        'xboxAccount.game',
                         function ($q) use ($query) {
                             $q->where('title', 'like', "%$query%");
                         }
@@ -435,7 +440,7 @@ class OrderController extends Controller
         }
 
         // Build the query to filter orders
-        $orders = Order::with(['seller', 'account.game']);
+        $orders = Order::with(['seller', 'account.game', 'xboxAccount.game']);
 
         // Navbar quick search: users with search-customer-orders can search all customer orders
         if (! $user->can('search-customer-orders')) {
@@ -537,7 +542,9 @@ class OrderController extends Controller
                 ], 409);
             }
 
-            $account = Account::lockForUpdate()->find($order->account_id);
+            $account = $order->xbox_account_id
+                ? XboxAccount::lockForUpdate()->find($order->xbox_account_id)
+                : Account::lockForUpdate()->find($order->account_id);
             $code    = $account ? $this->loginCodes->take($account) : null;
 
             if ($code === null) {
@@ -585,6 +592,25 @@ class OrderController extends Controller
 
                 if ($order->card_id) {
                     $this->updateCardStatus($order->card_id);
+                } elseif ($order->xbox_account_id) {
+                    $xboxAccount = XboxAccount::find($order->xbox_account_id);
+                    if ($xboxAccount) {
+                        $gameId = $xboxAccount->game_id;
+                        $platform = 'xbox';
+                        if ($order->sold_item === 'xbox_full') {
+                            $type = 'full';
+                        } elseif (preg_match('/^xbox_(\w+)_stock$/', (string) $order->sold_item, $matches)) {
+                            $type = $matches[1];
+                        }
+
+                        app(XboxOrderSaleService::class)->restoreStock($order);
+
+                        if ($order->login_code) {
+                            $this->loginCodes->giveBack($xboxAccount->fresh(), $order->login_code);
+                        }
+
+                        $newStock = app(XboxOrderSaleService::class)->webhookStockAfterUndo($xboxAccount->fresh(), $order);
+                    }
                 } else {
                     // Extract game details from the order before restocking
                     $account = Account::find($order->account_id);
@@ -857,7 +883,7 @@ class OrderController extends Controller
             'buyer_name'       => 'required|string|max:100',
             'buyer_email'      => 'required|email',
             'price'            => 'required|numeric|min:0',
-            'type'             => 'required|string|in:primary,secondary,full',
+            'type'             => 'required|string|in:primary,secondary,full,signin,home',
             'platform'         => 'required|string|max:255',
             'storefront_line_key' => 'nullable|string|max:191',
             // Free-text attribution, e.g. "POS sales order SO2026/12 / agent name".
@@ -873,6 +899,23 @@ class OrderController extends Controller
         }
 
         $validatedData = $request->validate($rules);
+
+        if (XboxOrderSaleService::isXboxPlatform((string) $validatedData['platform'])) {
+            $user = $this->resolveOrCreateApiCustomer(
+                $validatedData['buyer_phone'],
+                $validatedData['buyer_email'],
+                $validatedData['buyer_name']
+            );
+            $validatedData['buyer_name'] = $user->name;
+            $result = app(XboxOrderSaleService::class)->storeApi($validatedData, $isStorefront, Auth::id());
+
+            return response()->json($result['body'], $result['status']);
+        }
+
+        $game = Game::find($validatedData['game_id']);
+        if ($game && $game->isXbox()) {
+            return response()->json(['message' => 'Xbox games require platform=xbox.'], 422);
+        }
 
         $isFull = $validatedData['type'] === 'full';
         $sold_item = $isFull
@@ -1028,7 +1071,7 @@ class OrderController extends Controller
             'buyer_phone'      => 'required|string|max:15',
             'buyer_name'       => 'required|string|max:100',
             'price'            => 'required|numeric|min:0',
-            'type'             => 'required|string|in:offline,primary,secondary,full',
+            'type'             => 'required|string|in:offline,primary,secondary,full,signin,home',
             'platform'         => 'required|string|max:255',
         ]);
 
@@ -1056,6 +1099,17 @@ class OrderController extends Controller
         }
 
         $validatedData['buyer_name'] = $user->name;
+
+        if (XboxOrderSaleService::isXboxPlatform((string) $validatedData['platform'])) {
+            $result = app(XboxOrderSaleService::class)->storeManager($validatedData, (int) Auth::id());
+
+            return response()->json($result['body'], $result['status']);
+        }
+
+        $game = Game::find($validatedData['game_id']);
+        if ($game && $game->isXbox()) {
+            return response()->json(['message' => 'Xbox games require platform=xbox.'], 422);
+        }
 
         $isFull = $validatedData['type'] === 'full';
         $platform = $validatedData['platform'];
@@ -1233,10 +1287,16 @@ class OrderController extends Controller
         $validatedData = $request->validate([
             'game_id'  => 'required|exists:games,id',
             'platform' => 'required|string|max:255',
-            'type'     => 'required|string|in:primary,secondary,full',
+            'type'     => 'required|string|in:primary,secondary,full,signin,home',
         ]);
 
         $platform = $validatedData['platform'];
+
+        if (XboxOrderSaleService::isXboxPlatform((string) $platform)) {
+            return response()->json(
+                app(XboxOrderSaleService::class)->checkStock((int) $validatedData['game_id'], $validatedData['type'])
+            );
+        }
 
         if ($validatedData['type'] === 'full') {
             $availableStock = Account::where('game_id', $validatedData['game_id'])
@@ -1336,7 +1396,7 @@ class OrderController extends Controller
     public function ordersWithStatus($status)
     {
         // Retrieve all orders with a related report that has status 'needs_return'
-        $orders = Order::with(array( 'seller', 'account.game', 'card.category', 'reports.seller', 'reports.latestAction.user' ))
+        $orders = Order::with(array( 'seller', 'account.game', 'xboxAccount.game', 'card.category', 'reports.seller', 'reports.latestAction.user' ))
         ->whereHas(
             'reports',
             function ($query) use ($status) {
@@ -1455,6 +1515,15 @@ class OrderController extends Controller
                     $account_password = null;
                     $game_title = null;
                     $posProduct = $posProducts->forCard($card->category);
+                } elseif ($order->xbox_account_id) {
+                    $card = null;
+                    $account = XboxAccount::with('game:id,title')->findOrFail($order->xbox_account_id);
+                    $account_mail = $account->mail;
+                    $account_password = $account->password;
+                    $game_title = $account->game->title;
+                    $card_code = null;
+                    $card_category = null;
+                    $posProduct = $posProducts->forGame($order->sold_item, (int) $account->game_id);
                 } else {
                     $card = null;
                     $account = Account::with('game:id,title')->findOrFail($order->account_id);
@@ -1531,7 +1600,9 @@ class OrderController extends Controller
                 // One POS line per Accounts order so each game offer and login stays on its own product.
                 $line_items[] = array(
                         "name" => $order->sold_item,
-                        "product_id" => $order->sold_item === 'card' ? $order->card_id : $order->account_id,
+                        "product_id" => $order->sold_item === 'card'
+                            ? $order->card_id
+                            : ($order->xbox_account_id ?: $order->account_id),
                         "variation_id" => 0,
                         "quantity" => 1,
                         "tax_class" => "",

@@ -139,6 +139,12 @@
                                             @if (!Auth::user()->roles->contains('name', 'accountant'))
                                                 <td>{{ $order->account->password }}</td>
                                             @endif
+                                        @elseif ($order->xboxAccount)
+                                            <td>{{ $order->xboxAccount->game->title }}</td>
+                                            <td>{{ $order->xboxAccount->mail }}</td>
+                                            @if (!Auth::user()->roles->contains('name', 'accountant'))
+                                                <td>{{ $order->xboxAccount->password }}</td>
+                                            @endif
                                         @elseif($order->card)
                                             <td>{{ $order->card->category->name }}</td>
                                             @if (!Auth::user()->roles->contains('name', 'accountant'))
