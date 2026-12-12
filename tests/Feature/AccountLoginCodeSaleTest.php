@@ -65,7 +65,9 @@ class AccountLoginCodeSaleTest extends TestCase
         $this->sell($game, 'secondary')
             ->assertOk()
             ->assertJsonPath('login_code', '111')
-            ->assertJsonPath('delivers_login_code', true);
+            ->assertJsonPath('delivers_login_code', true)
+            ->assertJsonPath('can_refetch_login_code', true)
+            ->assertJsonPath('sale_type', 'secondary');
 
         $this->assertSame('222 333', $account->fresh()->login_code);
         $this->assertDatabaseHas('orders', ['account_id' => $account->id, 'login_code' => '111']);
@@ -98,7 +100,9 @@ class AccountLoginCodeSaleTest extends TestCase
         $this->sell($game, 'offline')
             ->assertOk()
             ->assertJsonPath('login_code', null)
-            ->assertJsonPath('delivers_login_code', false);
+            ->assertJsonPath('delivers_login_code', false)
+            ->assertJsonPath('can_refetch_login_code', false)
+            ->assertJsonPath('sale_type', 'offline');
 
         $this->assertSame('111 222', $account->fresh()->login_code);
     }

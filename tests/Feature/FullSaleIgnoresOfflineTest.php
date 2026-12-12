@@ -92,7 +92,11 @@ class FullSaleIgnoresOfflineTest extends TestCase
         $account = $this->makeFullAccount($game);
 
         $this->sell($game, 'offline', '4')->assertOk();
-        $this->sell($game, 'full', '5')->assertOk()->assertJsonPath('login_code', '111');
+        $this->sell($game, 'full', '5')
+            ->assertOk()
+            ->assertJsonPath('login_code', '111')
+            ->assertJsonPath('sale_type', 'full')
+            ->assertJsonPath('can_refetch_login_code', true);
 
         $order = Order::where('account_id', $account->id)->where('sold_item', 'like', '%_full')->firstOrFail();
         $this->assertSame(array('ps4_offline_stock' => 1, 'ps5_offline_stock' => 1), $order->stock_snapshot);

@@ -21,11 +21,11 @@ class AccountLoginCodeService
     }
 
     /**
-     * Whether an order's sold_item (e.g. ps5_primary_stock) may fetch replacement codes: primary and secondary only.
+     * Whether an order's sold_item may fetch replacement codes (primary, secondary, or full).
      */
     public static function canRefetchForSoldItem(?string $soldItem): bool
     {
-        return (bool) preg_match('/^ps\d+_(?:primary|secondary)_stock$/', (string) $soldItem);
+        return (bool) preg_match('/^ps\d+_(?:primary_stock|secondary_stock|full)$/', (string) $soldItem);
     }
 
     /**

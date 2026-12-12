@@ -79,6 +79,12 @@
                     },
                     success: function(response) {
                         syncButtons(orderId, response.fetches);
+                        // Sale modal: keep the login code field in sync when fetching from there.
+                        if ($('#accountLoginCode').length) {
+                            $('#accountLoginCode').val(response.login_code);
+                            $('#loginCodeRow').removeClass('d-none');
+                            $('#noLoginCodeMessage').hide();
+                        }
                         showCode(response.login_code, response.fetches);
                     },
                     error: function(xhr) {

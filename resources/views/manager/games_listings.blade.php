@@ -154,6 +154,14 @@
                                 <button type="button" class="btn btn-outline-secondary ml-2" id="copyLoginCode">Copy</button>
                             </div>
                             <p class="text-danger small" id="noLoginCodeMessage" style="display:none;">No login codes left for this account.</p>
+                            {{-- Same New Code flow as the sell log; shown for full account sales after checkout. --}}
+                            @can('refetch-login-codes')
+                                @php $loginCodeMax = \App\Services\AccountLoginCodeService::MAX_REFETCHES; @endphp
+                                <button type="button" class="btn btn-info btn-sm fetch-login-code mt-1" id="modalFetchLoginCode"
+                                    style="display:none;" data-order-id="" data-fetches="0" disabled>
+                                    New Code (<span class="fetch-login-code-count">0</span>/{{ $loginCodeMax }})
+                                </button>
+                            @endcan
                         </div>
                     </div>
                     <!-- Seller Details -->
@@ -499,8 +507,22 @@
                                     $('#loginCodeRow').toggleClass('d-none', !hasCode);
                                     $('#noLoginCodeMessage').toggle(!hasCode);
                                     $('#loginCodeContainer').show();
+
+                                    // New Code on this modal for full account sales (same endpoint as the sell log).
+                                    var $modalFetch = $('#modalFetchLoginCode');
+                                    if ($modalFetch.length && response.sale_type === 'full' && response.can_refetch_login_code && response.order_id) {
+                                        $modalFetch
+                                            .attr('data-order-id', response.order_id)
+                                            .attr('data-fetches', 0)
+                                            .find('.fetch-login-code-count').text(0).end()
+                                            .prop('disabled', false)
+                                            .show();
+                                    } else if ($modalFetch.length) {
+                                        $modalFetch.hide().prop('disabled', true).attr('data-order-id', '').attr('data-fetches', 0);
+                                    }
                                 } else {
                                     $('#loginCodeContainer').hide();
+                                    $('#modalFetchLoginCode').hide().prop('disabled', true);
                                 }
 
                                 $('#accountDetailsContainer').show();
@@ -614,4 +636,5 @@
 
         });
     </script>
+    @include('manager.partials.order_login_code_js')
 @endpush

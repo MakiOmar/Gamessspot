@@ -517,7 +517,7 @@ class OrderController extends Controller
             $order = Order::lockForUpdate()->find($data['order_id']);
 
             if (! $order || ! $order->account_id || ! AccountLoginCodeService::canRefetchForSoldItem($order->sold_item)) {
-                return response()->json(['message' => 'New login codes are only available for primary and secondary orders.'], 422);
+                return response()->json(['message' => 'New login codes are only available for primary, secondary, and full orders.'], 422);
             }
 
             $fetches = (int) $order->login_code_fetches;
@@ -1199,14 +1199,17 @@ class OrderController extends Controller
 
             // Return a JSON response on success
             return response()->json([
-                'message'            => 'Order created successfully!',
-                'account_email'      => $account->mail,
-                'account_password'   => $account->password,
-                'login_code'         => $loginCode,
-                'delivers_login_code' => AccountLoginCodeService::deliversCode($validatedData['type']),
-                'recent_order'       => $recentOrder,
-                'additional_message' => $message,
-                'order_id'           => $order->id,
+                'message'                 => 'Order created successfully!',
+                'account_email'           => $account->mail,
+                'account_password'        => $account->password,
+                'login_code'              => $loginCode,
+                'delivers_login_code'     => AccountLoginCodeService::deliversCode($validatedData['type']),
+                // Sale modal shows New Code for full sales; sell log allows primary/secondary/full.
+                'can_refetch_login_code'  => AccountLoginCodeService::canRefetchForSoldItem($sold_item),
+                'sale_type'               => $validatedData['type'],
+                'recent_order'            => $recentOrder,
+                'additional_message'      => $message,
+                'order_id'                => $order->id,
             ]);
         } catch (\Exception $e) {
             // Rollback the transaction in case of any error
