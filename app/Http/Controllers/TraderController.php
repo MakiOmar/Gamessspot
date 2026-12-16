@@ -148,7 +148,7 @@ class TraderController extends Controller
      */
     public function purchaseOrderLines(Trader $trader, PurchaseOrderService $purchaseOrders): JsonResponse
     {
-        abort_unless(Gate::any(array('view-traders', 'manage-accounts')), 403);
+        abort_unless(Gate::any(array('view-traders', 'manage-accounts', 'import-accounts')), 403);
 
         return response()->json(array(
             'trader' => array('id' => $trader->id, 'name' => $trader->name),

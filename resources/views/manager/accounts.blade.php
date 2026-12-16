@@ -46,11 +46,12 @@
                 </div>
             </div>
             
-            @can('manage-accounts')
+            @canany(['manage-accounts', 'import-accounts'])
             <!-- Action Buttons Row -->
             <div class="row">
                 <div class="col-12">
                     <div class="d-flex flex-wrap gap-2 justify-content-start">
+                        @can('manage-accounts')
                         <!-- Add Account Button -->
                         <a type="button" id="addAccountButton" data-bs-toggle="modal" data-bs-target="#accountModal" class="btn btn-success">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="20px" height="20px" class="me-1">
@@ -58,6 +59,8 @@
                             </svg>
                             Add Account
                         </a>
+                        @endcan
+                        @can('import-accounts')
                             <!-- Import Button -->
                             <button type="button" class="btn btn-info" data-bs-toggle="modal" data-bs-target="#importModal" title="Import Accounts">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20px" height="20px" fill="white" class="me-1">
@@ -65,13 +68,6 @@
                                 </svg>
                                 Import
                             </button>
-                            <!-- Export Button -->
-                            <a href="{{ route('manager.accounts.export') }}" class="btn btn-success" title="Export Accounts">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20px" height="20px" fill="white" class="me-1">
-                                    <path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/>
-                                </svg>
-                                Export
-                            </a>
                             <!-- Template Button -->
                             <a href="{{ route('manager.accounts.template') }}" class="btn btn-outline-secondary" title="Download Template">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20px" height="20px" fill="currentColor" class="me-1">
@@ -79,10 +75,20 @@
                                 </svg>
                                 Template
                             </a>
+                        @endcan
+                        @can('manage-accounts')
+                            <!-- Export Button -->
+                            <a href="{{ route('manager.accounts.export') }}" class="btn btn-success" title="Export Accounts">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20px" height="20px" fill="white" class="me-1">
+                                    <path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/>
+                                </svg>
+                                Export
+                            </a>
+                        @endcan
                     </div>
                 </div>
             </div>
-            @endcan
+            @endcanany
         </div>
 
         <!-- Scrollable table container -->
@@ -371,6 +377,7 @@
     </div>
 </div>
 
+@can('import-accounts')
 <!-- Import Modal -->
 <div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
     <div class="modal-dialog">
@@ -445,6 +452,7 @@
         </div>
     </div>
 </div>
+@endcan
 
 @endsection
 @push('js')

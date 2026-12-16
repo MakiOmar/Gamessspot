@@ -314,4 +314,71 @@ class RolePermissionsTest extends TestCase
 
         $role->delete();
     }
+
+    public function test_manage_accounts_implies_import_accounts(): void
+    {
+        $user = $this->createUserWithRole('account manager');
+
+        $this->assertTrue(Gate::forUser($user)->allows('import-accounts'));
+        $this->assertTrue(Gate::forUser($user)->allows('manage-accounts'));
+
+        $this->actingAs($user, 'admin')
+            ->get(route('manager.accounts.import-page'))
+            ->assertStatus(200);
+    }
+
+    public function test_import_only_role_can_upload_but_not_browse_accounts(): void
+    {
+        $role = Role::firstOrCreate(array('name' => 'sales importer test'));
+        $role->capabilities = array(
+            'access-dashboard',
+            'manage-games',
+            'manage-gift-cards',
+            'view-sell-log',
+            'manage-sell-log',
+            'import-accounts',
+        );
+        $role->save();
+
+        $user = User::factory()->create();
+        $user->roles()->sync(array($role->id));
+        $user = $user->fresh()->load('roles');
+
+        $this->assertTrue(Gate::forUser($user)->allows('import-accounts'));
+        $this->assertFalse(Gate::forUser($user)->allows('view-game-accounts'));
+        $this->assertFalse(Gate::forUser($user)->allows('manage-accounts'));
+
+        $this->actingAs($user, 'admin')
+            ->get(route('manager.accounts.import-page'))
+            ->assertStatus(200);
+
+        $this->actingAs($user, 'admin')
+            ->get(route('manager.accounts.template'))
+            ->assertStatus(200);
+
+        $this->actingAs($user, 'admin')
+            ->get(route('manager.accounts'))
+            ->assertStatus(403);
+
+        $this->actingAs($user, 'admin')
+            ->get(route('manager.accounts.export'))
+            ->assertStatus(403);
+
+        $this->actingAs($user, 'admin')
+            ->post(route('manager.accounts.store'), array())
+            ->assertStatus(403);
+
+        $role->delete();
+    }
+
+    public function test_sales_cannot_import_accounts_by_default(): void
+    {
+        $user = $this->createUserWithRole('sales');
+
+        $this->assertFalse(Gate::forUser($user)->allows('import-accounts'));
+
+        $this->actingAs($user, 'admin')
+            ->get(route('manager.accounts.import-page'))
+            ->assertStatus(403);
+    }
 }

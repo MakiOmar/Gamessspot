@@ -653,18 +653,22 @@ Route::prefix('manager')->group(function () {
             });
         });
 
-        // Game accounts: view (read-only) vs full manage
+        // Game accounts: view (read-only), import-only (upload without list), full manage
         Route::prefix('accounts')->group(function () {
             Route::middleware('can:view-game-accounts')->group(function () {
                 Route::get('/', [AccountController::class, 'index'])->name('manager.accounts');
                 Route::get('/search', [AccountController::class, 'search'])->name('manager.accounts.search');
             });
 
+            Route::middleware('can:import-accounts')->group(function () {
+                Route::get('/import', [AccountController::class, 'importPage'])->name('manager.accounts.import-page');
+                Route::post('/import', [AccountController::class, 'import'])->name('manager.accounts.import');
+                Route::get('/template', [AccountController::class, 'template'])->name('manager.accounts.template');
+            });
+
             Route::middleware('can:manage-accounts')->group(function () {
                 Route::post('/store', [AccountController::class, 'store'])->name('manager.accounts.store');
                 Route::get('/export', [AccountController::class, 'export'])->name('manager.accounts.export');
-                Route::post('/import', [AccountController::class, 'import'])->name('manager.accounts.import');
-                Route::get('/template', [AccountController::class, 'template'])->name('manager.accounts.template');
                 Route::get('/{id}/edit', [AccountController::class, 'edit'])->name('manager.accounts.edit');
                 Route::patch('/{id}/stock', [AccountController::class, 'updateStock'])->name('manager.accounts.updateStock');
                 Route::put('/{id}', [AccountController::class, 'update'])->name('manager.accounts.update');

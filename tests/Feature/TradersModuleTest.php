@@ -250,6 +250,56 @@ class TradersModuleTest extends TestCase
         $this->getJson(route('manager.traders.lines', $trader))->assertForbidden();
     }
 
+    public function test_import_accounts_can_load_purchase_order_lines_but_not_traders_ui(): void
+    {
+        $role = Role::firstOrCreate(array('name' => 'importer lines test'));
+        $role->capabilities = array('access-dashboard', 'import-accounts');
+        $role->save();
+
+        $user = User::factory()->create();
+        $user->roles()->sync(array($role->id));
+
+        $trader = Trader::factory()->create();
+        $this->createOrder($trader, array($this->line(Game::factory()->create(), 2, 50)));
+
+        $this->actingAs($user->fresh()->load('roles'), 'admin');
+        $this->getJson(route('manager.traders.lines', $trader))
+            ->assertOk()
+            ->assertJsonPath('purchase_orders.0.items.0.remaining', 2);
+        $this->get(route('manager.traders.index'))->assertForbidden();
+
+        $role->delete();
+    }
+
+    public function test_import_only_role_can_bulk_import_accounts(): void
+    {
+        $role = Role::firstOrCreate(array('name' => 'importer upload test'));
+        $role->capabilities = array('access-dashboard', 'import-accounts');
+        $role->save();
+
+        $user = User::factory()->create();
+        $user->roles()->sync(array($role->id));
+
+        $trader = Trader::factory()->create();
+        $game = Game::factory()->create();
+        $order = $this->createOrder($trader, array($this->line($game, 3, 60)));
+        $item = $order->items()->first();
+        $emails = array('imp-only-' . uniqid() . '@example.com');
+
+        $this->actingAs($user->fresh()->load('roles'), 'admin')
+            ->post(route('manager.accounts.import'), array(
+                'purchase_order_item_id' => $item->id,
+                'file' => $this->csvUpload($emails),
+            ), array('Accept' => 'application/json'))
+            ->assertOk()
+            ->assertJsonPath('imported', 1);
+
+        $this->assertSame(1, Account::whereIn('mail', $emails)->count());
+        $this->actingAs($user, 'admin')->get(route('manager.accounts'))->assertForbidden();
+
+        $role->delete();
+    }
+
     public function test_payment_with_attachment_is_stored_privately_and_downloadable(): void
     {
         Storage::fake('local');

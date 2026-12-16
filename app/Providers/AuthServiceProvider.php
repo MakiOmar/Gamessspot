@@ -20,7 +20,7 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         foreach (array_keys(config('permissions.abilities', array())) as $ability) {
-            if (in_array($ability, array('view-game-accounts', 'view-traders'), true)) {
+            if (in_array($ability, array('view-game-accounts', 'import-accounts', 'view-traders'), true)) {
                 continue;
             }
 
@@ -38,6 +38,16 @@ class AuthServiceProvider extends ServiceProvider
 
             return $user->roles->contains(
                 fn ($role) => $role->hasCapability('view-game-accounts')
+                    || $role->hasCapability('manage-accounts')
+            );
+        });
+
+        // Upload without listing: manage-accounts includes import; import-accounts alone does not grant view.
+        Gate::define('import-accounts', function ($user) {
+            $user->loadMissing('roles');
+
+            return $user->roles->contains(
+                fn ($role) => $role->hasCapability('import-accounts')
                     || $role->hasCapability('manage-accounts')
             );
         });

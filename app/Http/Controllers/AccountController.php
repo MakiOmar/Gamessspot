@@ -21,14 +21,28 @@ class AccountController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
-            if (in_array($request->route()?->getActionMethod(), array('index', 'search'), true)) {
+            $method = $request->route()?->getActionMethod();
+
+            if (in_array($method, array('index', 'search'), true)) {
                 Gate::authorize('view-game-accounts');
+            } elseif (in_array($method, array('importPage', 'import', 'template'), true)) {
+                Gate::authorize('import-accounts');
             } else {
                 Gate::authorize('manage-accounts');
             }
 
             return $next($request);
         });
+    }
+
+    /**
+     * Dedicated upload UI for staff who can import but must not browse account credentials.
+     */
+    public function importPage()
+    {
+        $traders = Trader::active()->orderBy('name')->get(array('id', 'name'));
+
+        return view('manager.accounts-import', compact('traders'));
     }
 
     // Display the accounts table

@@ -62,6 +62,10 @@ return array(
             'label' => 'View Game Accounts',
             'group' => 'Accounts & Stores',
         ),
+        'import-accounts' => array(
+            'label' => 'Import / Upload Game Accounts (no account list access)',
+            'group' => 'Accounts & Stores',
+        ),
         'manage-accounts' => array(
             'label' => 'Manage Game Accounts',
             'group' => 'Accounts & Stores',

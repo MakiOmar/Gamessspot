@@ -433,12 +433,19 @@ return [
         [
             'text' => 'Accounts',
             'icon' => 'bi bi-ui-checks-grid',
-            'can' => ['view-game-accounts', 'manage-accounts'],
+            'can' => ['view-game-accounts', 'manage-accounts', 'import-accounts'],
             'submenu' => [
                 [
                     'text' => 'PlayStation Accounts',
                     'route' => 'manager.accounts',
                     'icon' => 'bi bi-circle',
+                    'can' => ['view-game-accounts', 'manage-accounts'],
+                ],
+                [
+                    'text' => 'Import Accounts',
+                    'route' => 'manager.accounts.import-page',
+                    'icon' => 'bi bi-circle',
+                    'can' => 'import-accounts',
                 ],
                 [
                     'text' => 'Xbox Accounts',
