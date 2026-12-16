@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\XboxAccount;
 use App\Services\PosCatalogSync;
 use App\Services\PosSaleProductResolver;
+use App\Services\RolePermissionService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -50,6 +51,51 @@ class XboxPlatformTest extends TestCase
             'signin_stock' => 1,
             'home_stock' => 1,
         ], $overrides));
+    }
+
+    private function createAdminEditor(): User
+    {
+        $role = Role::firstOrCreate(['name' => 'admin']);
+        $matrix = app(RolePermissionService::class)->defaultMatrix();
+        if (isset($matrix['admin'])) {
+            $role->capabilities = $matrix['admin'];
+            $role->save();
+        }
+
+        $user = User::factory()->create(['is_active' => true]);
+        $user->roles()->sync([$role->id]);
+
+        return $user->fresh()->load('roles');
+    }
+
+    /**
+     * Mimic the manager games modal: every price field is posted, blank ones as ''.
+     */
+    private function managerGameStorePayload(array $overrides = []): array
+    {
+        return array_merge([
+            'title' => 'Manager Store Game '.uniqid(),
+            'code' => 'MS-'.uniqid(),
+            'product_type' => Game::TYPE_GAME,
+            'console_family' => Game::CONSOLE_PLAYSTATION,
+            'full_price' => 100,
+            'xbox_signin_price' => '',
+            'xbox_home_price' => '',
+            'ps4_primary_price' => '',
+            'ps4_secondary_price' => '',
+            'ps4_offline_price' => '',
+            'ps5_primary_price' => '',
+            'ps5_secondary_price' => '',
+            'ps5_offline_price' => '',
+            'xbox_signin_status' => 0,
+            'xbox_home_status' => 0,
+            'ps4_primary_status' => 1,
+            'ps4_secondary_status' => 1,
+            'ps4_offline_status' => 1,
+            'ps5_primary_status' => 1,
+            'ps5_secondary_status' => 1,
+            'ps5_offline_status' => 1,
+        ], $overrides);
     }
 
     public function test_pos_catalog_pushes_only_xbox_offers_for_xbox_games(): void
@@ -204,5 +250,81 @@ class XboxPlatformTest extends TestCase
         $this->actingAs($this->seller, 'admin')
             ->get(route('manager.games.xbox'))
             ->assertNotFound();
+    }
+
+    public function test_manager_create_xbox_game_stores_blank_playstation_prices_as_zero(): void
+    {
+        $payload = $this->managerGameStorePayload([
+            'console_family' => Game::CONSOLE_XBOX,
+            'xbox_signin_price' => 150,
+            'xbox_home_price' => 200,
+            'xbox_signin_status' => 1,
+            'xbox_home_status' => 1,
+            'ps4_primary_status' => 0,
+            'ps4_secondary_status' => 0,
+            'ps4_offline_status' => 0,
+            'ps5_primary_status' => 0,
+            'ps5_secondary_status' => 0,
+            'ps5_offline_status' => 0,
+        ]);
+
+        $this->actingAs($this->createAdminEditor(), 'admin')
+            ->postJson(route('games.store'), $payload)
+            ->assertOk()
+            ->assertJson(['message' => 'Game created successfully!']);
+
+        $game = Game::where('code', $payload['code'])->firstOrFail();
+        $this->assertTrue($game->isXbox());
+        $this->assertEquals(150, (float) $game->xbox_signin_price);
+        $this->assertEquals(200, (float) $game->xbox_home_price);
+        $this->assertEquals(0, (float) $game->ps4_primary_price);
+        $this->assertEquals(0, (float) $game->ps4_secondary_price);
+        $this->assertEquals(0, (float) $game->ps4_offline_price);
+        $this->assertEquals(0, (float) $game->ps5_primary_price);
+        $this->assertEquals(0, (float) $game->ps5_secondary_price);
+        $this->assertEquals(0, (float) $game->ps5_offline_price);
+    }
+
+    public function test_manager_create_playstation_game_stores_blank_xbox_prices_as_zero(): void
+    {
+        $payload = $this->managerGameStorePayload([
+            'console_family' => Game::CONSOLE_PLAYSTATION,
+            'ps4_primary_price' => 50,
+            'ps4_secondary_price' => 40,
+            'ps4_offline_price' => 30,
+            'ps5_primary_price' => 60,
+            'ps5_secondary_price' => 45,
+            'ps5_offline_price' => 35,
+        ]);
+
+        $this->actingAs($this->createAdminEditor(), 'admin')
+            ->postJson(route('games.store'), $payload)
+            ->assertOk()
+            ->assertJson(['message' => 'Game created successfully!']);
+
+        $game = Game::where('code', $payload['code'])->firstOrFail();
+        $this->assertTrue($game->isPlayStation());
+        $this->assertEquals(0, (float) $game->xbox_signin_price);
+        $this->assertEquals(0, (float) $game->xbox_home_price);
+        $this->assertEquals(50, (float) $game->ps4_primary_price);
+        $this->assertEquals(60, (float) $game->ps5_primary_price);
+    }
+
+    public function test_manager_create_xbox_game_blocked_when_xbox_disabled(): void
+    {
+        config(['services.xbox.enabled' => false]);
+
+        $payload = $this->managerGameStorePayload([
+            'console_family' => Game::CONSOLE_XBOX,
+            'xbox_signin_price' => 150,
+            'xbox_home_price' => 200,
+        ]);
+
+        $this->actingAs($this->createAdminEditor(), 'admin')
+            ->postJson(route('games.store'), $payload)
+            ->assertStatus(422)
+            ->assertJson(['message' => 'Xbox is not available.']);
+
+        $this->assertDatabaseMissing('games', ['code' => $payload['code']]);
     }
 }

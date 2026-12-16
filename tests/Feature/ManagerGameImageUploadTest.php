@@ -57,6 +57,7 @@ class ManagerGameImageUploadTest extends TestCase
             'title' => 'Image Upload Game IMGUP',
             'code' => 'IMGUP-' . uniqid(),
             'product_type' => Game::TYPE_GAME,
+            'console_family' => Game::CONSOLE_PLAYSTATION,
             'full_price' => 100,
             'ps4_primary_status' => 1,
             'ps4_secondary_status' => 1,

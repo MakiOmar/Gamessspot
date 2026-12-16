@@ -318,6 +318,7 @@ class ManagerController extends Controller
         foreach (['ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status', 'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status'] as $statusField) {
             $data[$statusField] = $request->boolean($statusField);
         }
+        $data = $this->normalizeOfferPrices($data);
 
         foreach (['ps4', 'ps5', 'xbox'] as $platform) {
             $newPath = $this->storePlatformImage($request, $platform, $game->{"{$platform}_image_url"});
@@ -420,6 +421,30 @@ class ManagerController extends Controller
         return response()->json(['message' => 'Xbox is not available.'], 422);
     }
 
+    /**
+     * Blank price inputs arrive as null (ConvertEmptyStringsToNull) while the
+     * columns are NOT NULL with default 0 — treat blank as "not sold" = 0.
+     */
+    private function normalizeOfferPrices(array $data): array
+    {
+        foreach ([
+            'xbox_signin_price',
+            'xbox_home_price',
+            'ps4_primary_price',
+            'ps4_secondary_price',
+            'ps4_offline_price',
+            'ps5_primary_price',
+            'ps5_secondary_price',
+            'ps5_offline_price',
+        ] as $field) {
+            if (array_key_exists($field, $data) && $data[$field] === null) {
+                $data[$field] = 0;
+            }
+        }
+
+        return $data;
+    }
+
     private function syncGameGallery(Game $game, Request $request): void
     {
         $game->syncGalleryFromRequest(
@@ -478,7 +503,8 @@ class ManagerController extends Controller
         foreach (['ps4_primary_status', 'ps4_secondary_status', 'ps4_offline_status', 'ps5_primary_status', 'ps5_secondary_status', 'ps5_offline_status'] as $statusField) {
             $validatedData[$statusField] = $request->boolean($statusField);
         }
-        unset($validatedData['gallery_images']);
+        unset($validatedData['gallery_images'], $validatedData['ps4_image'], $validatedData['ps5_image'], $validatedData['xbox_image']);
+        $validatedData = $this->normalizeOfferPrices($validatedData);
 
         foreach (['ps4', 'ps5', 'xbox'] as $platform) {
             $newPath = $this->storePlatformImage($request, $platform);
