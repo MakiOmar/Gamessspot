@@ -285,6 +285,7 @@ class OrderController extends Controller
 
         $user = Auth::user();
         $isCallCenter = $user->hasRole('call center');
+        $isSales = $user->hasRole('sales');
 
         if ($isCallCenter && empty(trim((string) $query))) {
             return response()->json([
@@ -295,8 +296,12 @@ class OrderController extends Controller
 
         // Build the query to filter orders
         $orders = Order::with(array( 'seller', 'account.game', 'xboxAccount.game', 'card.category' ));
-        // Restrict to own sales unless the user can search all customer orders
-        if (! $user->can('search-customer-orders')) {
+        // Sales: own orders from the last 24 hours only (even with search-customer-orders for navbar lookup)
+        if ($isSales) {
+            $orders->where('seller_id', $user->id)
+                ->where('created_at', '>=', Carbon::now()->subHours(24));
+        } elseif (! $user->can('search-customer-orders')) {
+            // Restrict to own sales unless the user can search all customer orders
             $orders->where('seller_id', $user->id);
         }
 
@@ -326,20 +331,19 @@ class OrderController extends Controller
                     ->orWhereHas('card', function ($q) use ($query) {
                         $q->where('code_hash', Card::hashCode((string) $query));
                     })
-                    // Search by game title (related through account's game)
-                    ->orWhereHas(
-                        'account.game',
-                        'xboxAccount.game',
-                        function ($q) use ($query) {
-                            $q->where('title', 'like', "%$query%");
-                        }
-                    );
+                    // Search by game title (PlayStation or Xbox account)
+                    ->orWhereHas('account.game', function ($q) use ($query) {
+                        $q->where('title', 'like', "%$query%");
+                    })
+                    ->orWhereHas('xboxAccount.game', function ($q) use ($query) {
+                        $q->where('title', 'like', "%$query%");
+                    });
                 }
             );
         }
 
-        // Filter by date range if both start and end dates are provided
-        if ($startDate && $endDate) {
+        // Filter by date range if both start and end dates are provided (sales are hard-capped above)
+        if (! $isSales && $startDate && $endDate) {
             if ($startDate === $endDate) {
                 // Filter orders created on the exact date (whole day)
                 $orders->whereDate('created_at', $startDate);
