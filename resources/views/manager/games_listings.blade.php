@@ -551,16 +551,19 @@
                         error: function(xhr) {
                             console.log(xhr);
                             let errorMessage = 'An error occurred while creating the order.';
-                            if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.message) {
-                                // Extract the error message from the response
+                            if (xhr.responseJSON && xhr.responseJSON.message) {
                                 errorMessage = xhr.responseJSON.message;
+                            } else if (xhr.status === 403) {
+                                errorMessage = 'You do not have permission to create sales. Ask an admin to enable Manage Sell Log for your role.';
+                            } else if (xhr.status === 429) {
+                                errorMessage = 'Too many sell attempts. Wait a moment and try again.';
                             }
 
                             const isDuplicateOrder = xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.duplicate;
 
                             Swal.fire({
                                 title: isDuplicateOrder ? 'Duplicate Order' : 'Error',
-                                text: errorMessage, // Display the specific error message
+                                text: errorMessage,
                                 icon: isDuplicateOrder ? 'warning' : 'error',
                                 confirmButtonText: 'OK'
                             });

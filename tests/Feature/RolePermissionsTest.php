@@ -133,6 +133,24 @@ class RolePermissionsTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_sales_can_manage_sell_log_so_order_store_is_authorized(): void
+    {
+        $sales = $this->createUserWithRole('sales');
+        $callCenter = $this->createUserWithRole('call center');
+
+        $this->assertTrue(Gate::forUser($sales)->allows('manage-sell-log'));
+        $this->assertFalse(Gate::forUser($callCenter)->allows('manage-sell-log'));
+
+        // Missing required fields → validation 422 means the can:manage-sell-log gate passed.
+        $this->actingAs($sales, 'admin')
+            ->postJson(route('orders.store'), array())
+            ->assertStatus(422);
+
+        $this->actingAs($callCenter, 'admin')
+            ->postJson(route('orders.store'), array())
+            ->assertStatus(403);
+    }
+
     public function test_show_returns_sales_permissions_checked_correctly(): void
     {
         $admin = $this->createUserWithRole('admin');
@@ -147,6 +165,10 @@ class RolePermissionsTest extends TestCase
 
         $this->assertTrue(
             $permissions->firstWhere('key', 'manage-games')['checked'] ?? false
+        );
+        $this->assertTrue(
+            $permissions->firstWhere('key', 'manage-sell-log')['checked'] ?? false,
+            'Sales must keep manage-sell-log — it gates POST /manager/orders/store'
         );
         $this->assertFalse(
             $permissions->firstWhere('key', 'manage-options')['checked'] ?? true

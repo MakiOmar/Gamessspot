@@ -39,7 +39,7 @@ return array(
             'group' => 'Orders / Sell Log',
         ),
         'manage-sell-log' => array(
-            'label' => 'Manage Sell Log',
+            'label' => 'Manage Sell Log (required to create sales)',
             'group' => 'Orders / Sell Log',
         ),
         'undo-orders' => array(
